@@ -1,0 +1,80 @@
+# ScientificFigureExtractor 默认配置
+# 用户自定义配置可放在 config/user.yaml（相同键路径，深度合并覆盖本文件）
+
+app:
+  name: ScientificFigureExtractor
+  version: 0.1.0
+  algorithm_version: "0.1.0-phase1"
+
+# 计算设备：auto | cpu | gpu
+# auto: 优先 CUDA，其次其他 GPU 后端，最后 CPU
+# gpu:  强制 GPU；不可用时自动回退 CPU 并在界面提示（allow_fallback: false 时抛错）
+compute:
+  mode: auto
+  allow_fallback: true
+  min_vram_gb: 1.5
+  # auto 时按显存推断 OCR batch size；也可显式指定整数
+  batch_size: auto
+
+# CPU 并行：auto = max(1, CPU核心数 - 1)
+parallel:
+  cpu_workers: auto
+  max_parallel_files: auto
+
+ocr:
+  engine: paddleocr
+  lang: en
+  # auto 时由 ComputeManager 按设备推断
+  batch_size: auto
+  det_limit_side_len: 1280
+  det_db_thresh: 0.3
+  det_db_box_thresh: 0.5
+
+preprocessing:
+  target_dpi: 200
+  min_dpi: 96
+  max_page_pixels: 40000000
+  denoise: true
+  deskew: true
+
+detection:
+  min_caption_font_ratio: 0.6
+
+axes:
+  min_ticks_for_model_selection: 3
+  linear_max_rmse: 0.02
+
+charts:
+  marker_roi_padding_factor: 1.5
+
+llm:
+  # LLM 可选；enabled: false 时全部语义功能优雅降级，基础流程不受影响
+  enabled: false
+  base_url: ""
+  api_key: ""
+  model: ""
+  timeout_s: 60
+  max_retries: 2
+
+cache:
+  enabled: true
+  dir: .cache
+
+logging:
+  level: INFO
+  dir: logs
+  rotate_mb: 10
+  keep: 10
+
+tasks:
+  work_root: tasks
+
+review:
+  low_confidence_threshold: 0.6
+
+export:
+  default_format: xlsx
+  sheet_per_figure: true
+
+gui:
+  language: zh

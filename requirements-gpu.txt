@@ -1,0 +1,8 @@
+# GPU 版完整依赖（NVIDIA CUDA）
+-r requirements.txt
+paddlepaddle-gpu==2.6.2
+
+# 开发/测试
+pytest>=8.0
+pyinstaller>=6.6
+# torch（CUDA 版）在 Phase 5 接入时再加入：torch>=2.2 + --extra-index-url https://download.pytorch.org/whl/cu121

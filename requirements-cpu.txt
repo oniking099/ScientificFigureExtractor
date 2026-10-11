@@ -1,0 +1,8 @@
+# CPU 版完整依赖
+-r requirements.txt
+paddlepaddle==2.6.2
+
+# 开发/测试
+pytest>=8.0
+pyinstaller>=6.6
+# torch（CPU 版）在 Phase 5（Marker/深度特征）接入时再加入，避免首装体积过大

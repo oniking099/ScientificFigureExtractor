@@ -1,0 +1,1375 @@
+[
+ {
+  "page": 5,
+  "bbox": [
+   240,
+   258,
+   560,
+   475
+  ],
+  "truth_markers": -1,
+  "scanned": false,
+  "panels": [
+   {
+    "label": "a",
+    "axes": [
+     {
+      "role": "x",
+      "side": "bottom",
+      "model": "linear",
+      "n_ticks": 20,
+      "texts": [
+       "J",
+       "F",
+       "M",
+       "A",
+       "M",
+       "J",
+       "J",
+       "A"
+      ]
+     },
+     {
+      "role": "y",
+      "side": "left",
+      "model": "linear",
+      "n_ticks": 9,
+      "texts": [
+       "0",
+       "2",
+       "4",
+       "6",
+       "8",
+       "10",
+       "12",
+       "14"
+      ]
+     }
+    ],
+    "series": [
+     {
+      "name": "Series 1",
+      "n": 7
+     },
+     {
+      "name": "Series 2",
+      "n": 7
+     },
+     {
+      "name": "Series 3",
+      "n": 7
+     }
+    ],
+    "n_points": 21,
+    "sample": [
+     [
+      2.45,
+      9.83
+     ],
+     [
+      5.21,
+      10.52
+     ],
+     [
+      7.03,
+      13.46
+     ],
+     [
+      2.45,
+      8.1
+     ],
+     [
+      5.21,
+      7.84
+     ],
+     [
+      7.03,
+      9.92
+     ],
+     [
+      2.48,
+      7.45
+     ],
+     [
+      5.24,
+      5.98
+     ],
+     [
+      7.06,
+      9.49
+     ]
+    ],
+    "warnings": [
+     {
+      "code": "VECTOR_SOURCE",
+      "msg": "数据点来自 PDF 矢量图元（精确提取）"
+     }
+    ]
+   },
+   {
+    "label": "b",
+    "axes": [
+     {
+      "role": "x",
+      "side": "bottom",
+      "model": "linear",
+      "n_ticks": 20,
+      "texts": [
+       "J",
+       "F",
+       "M",
+       "A",
+       "M",
+       "J",
+       "J",
+       "A"
+      ]
+     },
+     {
+      "role": "y",
+      "side": "left",
+      "model": "linear",
+      "n_ticks": 8,
+      "texts": [
+       "0",
+       "50",
+       "100",
+       "150",
+       "200",
+       "250",
+       "300",
+       "350"
+      ]
+     }
+    ],
+    "series": [
+     {
+      "name": "Series 1",
+      "n": 7
+     },
+     {
+      "name": "Series 2",
+      "n": 7
+     },
+     {
+      "name": "Series 3",
+      "n": 7
+     }
+    ],
+    "n_points": 21,
+    "sample": [
+     [
+      30.37,
+      175.35
+     ],
+     [
+      33.0,
+      198.05
+     ],
+     [
+      34.82,
+      269.0
+     ],
+     [
+      30.37,
+      143.19
+     ],
+     [
+      33.0,
+      124.27
+     ],
+     [
+      34.82,
+      146.97
+     ],
+     [
+      30.41,
+      136.57
+     ],
+     [
+      33.03,
+      93.05
+     ],
+     [
+      34.85,
+      258.6
+     ]
+    ],
+    "warnings": [
+     {
+      "code": "VECTOR_SOURCE",
+      "msg": "数据点来自 PDF 矢量图元（精确提取）"
+     }
+    ]
+   },
+   {
+    "label": "c",
+    "axes": [
+     {
+      "role": "x",
+      "side": "bottom",
+      "model": "linear",
+      "n_ticks": 20,
+      "texts": [
+       "J",
+       "F",
+       "M",
+       "A",
+       "M",
+       "J",
+       "J",
+       "A"
+      ]
+     },
+     {
+      "role": "y",
+      "side": "left",
+      "model": "linear",
+      "n_ticks": 9,
+      "texts": [
+       "0",
+       "2",
+       "4",
+       "6",
+       "8",
+       "10",
+       "12",
+       "14"
+      ]
+     }
+    ],
+    "series": [
+     {
+      "name": "Series 1",
+      "n": 7
+     },
+     {
+      "name": "Series 2",
+      "n": 7
+     },
+     {
+      "name": "Series 3",
+      "n": 7
+     }
+    ],
+    "n_points": 21,
+    "sample": [
+     [
+      2.4,
+      -15.78
+     ],
+     [
+      5.15,
+      -18.37
+     ],
+     [
+      6.97,
+      -16.82
+     ],
+     [
+      2.4,
+      -15.26
+     ],
+     [
+      5.15,
+      -16.38
+     ],
+     [
+      6.97,
+      -18.98
+     ],
+     [
+      2.43,
+      -16.69
+     ],
+     [
+      5.19,
+      -17.81
+     ],
+     [
+      7.0,
+      -16.73
+     ]
+    ],
+    "warnings": [
+     {
+      "code": "VECTOR_SOURCE",
+      "msg": "数据点来自 PDF 矢量图元（精确提取）"
+     }
+    ]
+   },
+   {
+    "label": "d",
+    "axes": [
+     {
+      "role": "x",
+      "side": "bottom",
+      "model": "linear",
+      "n_ticks": 20,
+      "texts": [
+       "J",
+       "F",
+       "M",
+       "A",
+       "M",
+       "J",
+       "J",
+       "A"
+      ]
+     },
+     {
+      "role": "y",
+      "side": "left",
+      "model": "linear",
+      "n_ticks": 8,
+      "texts": [
+       "0",
+       "50",
+       "100",
+       "150",
+       "200",
+       "250",
+       "300",
+       "350"
+      ]
+     }
+    ],
+    "series": [
+     {
+      "name": "Series 1",
+      "n": 7
+     },
+     {
+      "name": "Series 2",
+      "n": 7
+     },
+     {
+      "name": "Series 3",
+      "n": 7
+     }
+    ],
+    "n_points": 21,
+    "sample": [
+     [
+      30.37,
+      -365.93
+     ],
+     [
+      33.03,
+      -422.69
+     ],
+     [
+      34.82,
+      -381.07
+     ],
+     [
+      30.37,
+      -378.23
+     ],
+     [
+      33.03,
+      -398.1
+     ],
+     [
+      34.82,
+      -469.98
+     ],
+     [
+      30.37,
+      -398.1
+     ],
+     [
+      33.03,
+      -421.75
+     ],
+     [
+      34.82,
+      -338.5
+     ]
+    ],
+    "warnings": [
+     {
+      "code": "VECTOR_SOURCE",
+      "msg": "数据点来自 PDF 矢量图元（精确提取）"
+     }
+    ]
+   }
+  ],
+  "elapsed_s": 6.3,
+  "known_expect": "4 panel × 21 点（3 系列 × 7 测量日）",
+  "paper": "2025-1 Alonso et al.2014/2025-1 Alonso et al.2014.pdf"
+ },
+ {
+  "paper": "2025-1 Alonso et al.2014/2025-1 Alonso et al.2014.pdf",
+  "targets": [
+   {
+    "page": 7,
+    "bbox": [
+     34,
+     54,
+     574,
+     560
+    ],
+    "truth_markers": 2,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "panel 内未检出坐标轴"
+       }
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 8,
+        "texts": [
+         "0",
+         "2",
+         "4",
+         "6",
+         "8",
+         "10",
+         "12",
+         "14"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "X_NEED_TICKS",
+        "msg": "X 轴刻度不足——请到定标页「图上添加刻度」补 2+ 个刻度后点重新取点"
+       },
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 X 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     },
+     {
+      "label": "c",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "X_NEED_TICKS",
+        "msg": "X 轴刻度不足——请到定标页「图上添加刻度」补 2+ 个刻度后点重新取点"
+       },
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 X+Y 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     },
+     {
+      "label": "d",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 3,
+        "texts": [
+         "M",
+         "D",
+         "S"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 Y 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     },
+     {
+      "label": "e",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "X_NEED_TICKS",
+        "msg": "X 轴刻度不足——请到定标页「图上添加刻度」补 2+ 个刻度后点重新取点"
+       },
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 X+Y 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     },
+     {
+      "label": "f",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 2,
+        "texts": [
+         "m–2",
+         "150"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "X_CATEGORY_FALLBACK",
+        "msg": "X 轴按类别（索引）定标——如需数值定标，请在定标页点「图上添加刻度」"
+       },
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 Y 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.8,
+    "paper": "2025-1 Alonso et al.2014/2025-1 Alonso et al.2014.pdf"
+   },
+   {
+    "page": 8,
+    "bbox": [
+     21,
+     54,
+     561,
+     294
+    ],
+    "truth_markers": 24,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 6,
+        "texts": [
+         "0",
+         "100",
+         "150",
+         "200",
+         "50",
+         "250"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 7,
+        "texts": [
+         "0.5",
+         "0.6",
+         "0.7",
+         "0.8",
+         "0.9",
+         "1.0",
+         "1.1"
+        ]
+       }
+      ],
+      "series": [
+       {
+        "name": "Series 1",
+        "n": 6
+       },
+       {
+        "name": "Series 2",
+        "n": 6
+       }
+      ],
+      "n_points": 12,
+      "sample": [
+       [
+        -0.16,
+        1.0
+       ],
+       [
+        19.45,
+        0.92
+       ],
+       [
+        192.23,
+        0.83
+       ],
+       [
+        -0.15,
+        1.0
+       ],
+       [
+        19.39,
+        0.83
+       ],
+       [
+        192.23,
+        0.87
+       ]
+      ],
+      "warnings": [
+       {
+        "code": "VECTOR_SOURCE",
+        "msg": "数据点来自 PDF 矢量图元（精确提取）"
+       }
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 5,
+        "texts": [
+         "100",
+         "150",
+         "50",
+         "0",
+         "200"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 7,
+        "texts": [
+         "0.5",
+         "0.6",
+         "0.7",
+         "0.8",
+         "0.9",
+         "1.0",
+         "1.1"
+        ]
+       }
+      ],
+      "series": [
+       {
+        "name": "Series 1",
+        "n": 6
+       },
+       {
+        "name": "Series 2",
+        "n": 6
+       }
+      ],
+      "n_points": 12,
+      "sample": [
+       [
+        279.03,
+        1.0
+       ],
+       [
+        360.48,
+        0.92
+       ],
+       [
+        447.87,
+        0.83
+       ],
+       [
+        279.04,
+        1.0
+       ],
+       [
+        350.68,
+        0.83
+       ],
+       [
+        427.51,
+        0.87
+       ]
+      ],
+      "warnings": [
+       {
+        "code": "VECTOR_SOURCE",
+        "msg": "数据点来自 PDF 矢量图元（精确提取）"
+       }
+      ]
+     },
+     {
+      "label": "c",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "panel 内未检出坐标轴"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.4,
+    "paper": "2025-1 Alonso et al.2014/2025-1 Alonso et al.2014.pdf"
+   }
+  ]
+ },
+ {
+  "paper": "2025-13 Feng et al.2011/2025-13 Feng et al.2011.pdf",
+  "targets": [],
+  "note": "未找到矢量图页（可能为扫描件或纯文本）"
+ },
+ {
+  "paper": "2025-18 Gao et al.2017/2025-18 Gao et al.2017.pdf",
+  "targets": [],
+  "note": "未找到矢量图页（可能为扫描件或纯文本）"
+ },
+ {
+  "paper": "2025-24 Hoshika et al.2013/2025-24 Hoshika et al.2013.pdf",
+  "targets": [
+   {
+    "page": 2,
+    "bbox": [
+     22,
+     548,
+     313,
+     639
+    ],
+    "truth_markers": 0,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "未检测到坐标轴（可人工框选更精确区域重试）"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.2,
+    "paper": "2025-24 Hoshika et al.2013/2025-24 Hoshika et al.2013.pdf"
+   },
+   {
+    "page": 2,
+    "bbox": [
+     22,
+     695,
+     313,
+     754
+    ],
+    "truth_markers": 0,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "未检测到坐标轴（可人工框选更精确区域重试）"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.1,
+    "paper": "2025-24 Hoshika et al.2013/2025-24 Hoshika et al.2013.pdf"
+   },
+   {
+    "page": 2,
+    "bbox": [
+     112,
+     432,
+     553,
+     482
+    ],
+    "truth_markers": 0,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "未检测到坐标轴（可人工框选更精确区域重试）"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.2,
+    "paper": "2025-24 Hoshika et al.2013/2025-24 Hoshika et al.2013.pdf"
+   }
+  ]
+ },
+ {
+  "paper": "2025-27 Kinose et al.2020/2025-27 Kinose et al.2020.pdf",
+  "targets": [
+   {
+    "page": 7,
+    "bbox": [
+     31,
+     375,
+     564,
+     578
+    ],
+    "truth_markers": 244,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "panel 内未检出坐标轴"
+       }
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 5,
+        "texts": [
+         "10",
+         "20",
+         "-10",
+         "0",
+         "30"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 Y 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     },
+     {
+      "label": "c",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 5,
+        "texts": [
+         "10",
+         "20",
+         "30",
+         "30",
+         "0"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 Y 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     },
+     {
+      "label": "d",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 6,
+        "texts": [
+         "20",
+         "30",
+         "30",
+         "10",
+         "40",
+         "0"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 2,
+        "texts": [
+         "7.4",
+         "53"
+        ]
+       }
+      ],
+      "series": [
+       {
+        "name": "Series 1",
+        "n": 27
+       },
+       {
+        "name": "Series 2",
+        "n": 27
+       },
+       {
+        "name": "Series 3",
+        "n": 27
+       }
+      ],
+      "n_points": 81,
+      "sample": [
+       [
+        40.02,
+        -19.54
+       ],
+       [
+        40.02,
+        -19.54
+       ],
+       [
+        40.02,
+        -127.57
+       ],
+       [
+        40.02,
+        -59.23
+       ],
+       [
+        40.02,
+        3.32
+       ],
+       [
+        40.02,
+        -184.57
+       ],
+       [
+        40.02,
+        -104.98
+       ],
+       [
+        40.02,
+        -47.91
+       ],
+       [
+        40.02,
+        -133.34
+       ]
+      ],
+      "warnings": [
+       {
+        "code": "VECTOR_SOURCE",
+        "msg": "数据点来自 PDF 矢量图元（精确提取）"
+       }
+      ]
+     },
+     {
+      "label": "e",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "panel 内未检出坐标轴"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.5,
+    "paper": "2025-27 Kinose et al.2020/2025-27 Kinose et al.2020.pdf"
+   },
+   {
+    "page": 7,
+    "bbox": [
+     31,
+     81,
+     564,
+     148
+    ],
+    "truth_markers": 0,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "未检测到坐标轴（可人工框选更精确区域重试）"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.2,
+    "paper": "2025-27 Kinose et al.2020/2025-27 Kinose et al.2020.pdf"
+   },
+   {
+    "page": 7,
+    "bbox": [
+     31,
+     275,
+     564,
+     353
+    ],
+    "truth_markers": 0,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "未检测到坐标轴（可人工框选更精确区域重试）"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.2,
+    "paper": "2025-27 Kinose et al.2020/2025-27 Kinose et al.2020.pdf"
+   }
+  ]
+ },
+ {
+  "paper": "2025-28 Li et al.2016/2025-28 Li et al.2016.pdf",
+  "targets": [
+   {
+    "page": 2,
+    "bbox": [
+     283,
+     77,
+     574,
+     158
+    ],
+    "truth_markers": 0,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "未检测到坐标轴（可人工框选更精确区域重试）"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.2,
+    "paper": "2025-28 Li et al.2016/2025-28 Li et al.2016.pdf"
+   },
+   {
+    "page": 4,
+    "bbox": [
+     169,
+     285,
+     391,
+     332
+    ],
+    "truth_markers": 0,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "未检测到坐标轴（可人工框选更精确区域重试）"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.1,
+    "paper": "2025-28 Li et al.2016/2025-28 Li et al.2016.pdf"
+   },
+   {
+    "page": 4,
+    "bbox": [
+     408,
+     302,
+     516,
+     349
+    ],
+    "truth_markers": 0,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "未检测到坐标轴（可人工框选更精确区域重试）"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.1,
+    "paper": "2025-28 Li et al.2016/2025-28 Li et al.2016.pdf"
+   }
+  ]
+ },
+ {
+  "paper": "20250507-2 Lyu Y et al.2024/20250507-2 Lyu Y et al.2024.pdf",
+  "targets": [
+   {
+    "page": 5,
+    "bbox": [
+     130,
+     235,
+     484,
+     543
+    ],
+    "truth_markers": 0,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 4,
+        "texts": [
+         "0",
+         "0.01",
+         "0.02",
+         "0.03"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 Y 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 6,
+        "texts": [
+         "0.01",
+         "0.02",
+         "0.05",
+         "0",
+         "0.03",
+         "0.04"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 Y 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     },
+     {
+      "label": "c",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 3,
+        "texts": [
+         "0",
+         "0.01",
+         "0.02"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 Y 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     },
+     {
+      "label": "d",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "X_NEED_TICKS",
+        "msg": "X 轴刻度不足——请到定标页「图上添加刻度」补 2+ 个刻度后点重新取点"
+       },
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 X+Y 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     },
+     {
+      "label": "e",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 7,
+        "texts": [
+         "0.05",
+         "-0.01",
+         "0",
+         "0.01",
+         "0.02",
+         "0.03",
+         "0.04"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_MODEL_FAILED",
+        "msg": "轴模型未建立（缺 Y 刻度），可用图上添加刻度/重新取点"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.4,
+    "paper": "20250507-2 Lyu Y et al.2024/20250507-2 Lyu Y et al.2024.pdf"
+   },
+   {
+    "page": 5,
+    "bbox": [
+     28,
+     60,
+     567,
+     149
+    ],
+    "truth_markers": 0,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "未检测到坐标轴（可人工框选更精确区域重试）"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.2,
+    "paper": "20250507-2 Lyu Y et al.2024/20250507-2 Lyu Y et al.2024.pdf"
+   },
+   {
+    "page": 4,
+    "bbox": [
+     98,
+     383,
+     240,
+     469
+    ],
+    "truth_markers": 0,
+    "scanned": false,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       {
+        "code": "AXIS_NOT_FOUND",
+        "msg": "未检测到坐标轴（可人工框选更精确区域重试）"
+       }
+      ]
+     }
+    ],
+    "elapsed_s": 0.1,
+    "paper": "20250507-2 Lyu Y et al.2024/20250507-2 Lyu Y et al.2024.pdf"
+   }
+  ]
+ },
+ {
+  "paper": "20250508-1 Modelski et al.2024/20250508-1 Modelski et al.2024.pdf",
+  "targets": [],
+  "note": "未找到矢量图页（可能为扫描件或纯文本）"
+ }
+]

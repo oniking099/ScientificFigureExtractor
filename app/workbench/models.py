@@ -1,0 +1,377 @@
+"""工作台层次数据模型（重构 P4，第三十五/三十六/三十七/三十八节）。
+
+坐标体系（六层，全部可互转，任何点击都能回到原始文档坐标）：
+  document → page(pt) → source(dpi 渲染像素) → analysis(crop 高DPI 像素) → display(屏幕)
+page 与 document 同义（单文档任务）。
+
+所有对象可 JSON 序列化（P10 持久化的直接负载）。
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+
+def _uid(prefix: str) -> str:
+    return f"{prefix}-{uuid.uuid4().hex[:8]}"
+
+
+# ====================================================================== 坐标变换
+
+@dataclass(frozen=True)
+class CropTransform:
+    """page(pt) ↔ analysis(高DPI crop 像素) 的双向变换（第六/七节）。"""
+
+    page_no: int
+    bbox_pt: tuple[float, float, float, float]   # page pt 的目标区域
+    dpi: float
+    clip_pt: tuple[float, float, float, float] = None  # 实际渲染 clip（与 bbox 可能有微小收缩）
+
+    @property
+    def scale(self) -> float:
+        return self.dpi / 72.0
+
+    def page_to_analysis(self, x_pt: float, y_pt: float) -> tuple[float, float]:
+        clip = self.clip_pt or self.bbox_pt
+        return ((x_pt - clip[0]) * self.scale, (y_pt - clip[1]) * self.scale)
+
+    def analysis_to_page(self, x_px: float, y_px: float) -> tuple[float, float]:
+        clip = self.clip_pt or self.bbox_pt
+        return (x_px / self.scale + clip[0], y_px / self.scale + clip[1])
+
+
+@dataclass(frozen=True)
+class ViewTransform:
+    """analysis ↔ display（缩放显示）。"""
+
+    zoom: float = 1.0
+
+    def analysis_to_display(self, x: float, y: float) -> tuple[float, float]:
+        return (x * self.zoom, y * self.zoom)
+
+    def display_to_analysis(self, x: float, y: float) -> tuple[float, float]:
+        return (x / self.zoom, y / self.zoom)
+
+
+# ====================================================================== 提取目标
+
+class SelectionMethod:
+    MANUAL = "MANUAL"
+    AUTO = "AUTO"
+
+
+@dataclass
+class ExtractionTarget:
+    """一个提取目标（图/表/子图/组合——用户框选或机器发现）。"""
+
+    target_id: str = field(default_factory=lambda: _uid("tgt"))
+    page_no: int = 1
+    bbox_pt: tuple[float, float, float, float] = (0, 0, 0, 0)
+    kind: str = "chart"                     # chart | table
+    selection_method: str = SelectionMethod.AUTO
+    auto_confidence: float = 0.0            # AUTO 时的机器置信度
+    auto_evidence: list[str] = field(default_factory=list)
+    source_dpi: float = 120.0               # 发现时的查看分辨率（仅参考）
+    analysis_dpi: float = 300.0             # 分析重渲染分辨率
+    transform: Optional[CropTransform] = None
+    panels: list["Panel"] = field(default_factory=list)
+    selected_panel_ids: list[str] = field(default_factory=list)
+    caption: str = ""
+    figure_no: str = ""                    # 【E4】登记表身份（"Fig. 2"/"Table 1"）；空=未确认
+    figure_schema: Optional["FigureSchema"] = None      # 【E3↑】图表语义结构（批次 3）
+    table_cells: list[dict] = field(default_factory=list)   # 【T1】表格单元格矩阵（批次 7）
+    table_header_rows: int = 1             # 【T2】表头行数
+    chart_type: str = "unknown"
+    created_at: float = field(default_factory=time.time)
+
+    def to_dict(self) -> dict:
+        return {
+            "target_id": self.target_id, "page_no": self.page_no,
+            "bbox_pt": list(self.bbox_pt), "kind": self.kind,
+            "selection_method": self.selection_method,
+            "auto_confidence": self.auto_confidence, "auto_evidence": self.auto_evidence,
+            "source_dpi": self.source_dpi, "analysis_dpi": self.analysis_dpi,
+            "transform": None if self.transform is None else {
+                "page_no": self.transform.page_no, "bbox_pt": list(self.transform.bbox_pt),
+                "dpi": self.transform.dpi, "clip_pt": list(self.transform.clip_pt or self.transform.bbox_pt),
+            },
+            "panels": [p.to_dict() for p in self.panels],
+            "selected_panel_ids": self.selected_panel_ids,
+            "caption": self.caption, "chart_type": self.chart_type,
+            "figure_no": self.figure_no,
+            "figure_schema": self.figure_schema.to_dict() if self.figure_schema else None,
+            "table_cells": self.table_cells,
+            "table_header_rows": self.table_header_rows,
+            "created_at": self.created_at,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "ExtractionTarget":
+        transform = None
+        if data.get("transform"):
+            t = data["transform"]
+            transform = CropTransform(
+                page_no=t["page_no"], bbox_pt=tuple(t["bbox_pt"]),
+                dpi=t["dpi"], clip_pt=tuple(t.get("clip_pt") or t["bbox_pt"]),
+            )
+        target = cls(
+            target_id=data["target_id"], page_no=data["page_no"],
+            bbox_pt=tuple(data["bbox_pt"]), kind=data.get("kind", "chart"),
+            selection_method=data.get("selection_method", SelectionMethod.AUTO),
+            auto_confidence=data.get("auto_confidence", 0),
+            auto_evidence=data.get("auto_evidence", []),
+            source_dpi=data.get("source_dpi", 120.0),
+            analysis_dpi=data.get("analysis_dpi", 300.0),
+            transform=transform,
+            selected_panel_ids=data.get("selected_panel_ids", []),
+            caption=data.get("caption", ""), chart_type=data.get("chart_type", "unknown"),
+            figure_no=data.get("figure_no", ""),
+            table_cells=data.get("table_cells", []),
+            table_header_rows=data.get("table_header_rows", 1),
+            created_at=data.get("created_at", time.time()),
+        )
+        target.panels = [Panel.from_dict(p) for p in data.get("panels", [])]
+        if data.get("figure_schema"):
+            from .figure_schema import FigureSchema
+            target.figure_schema = FigureSchema.from_dict(data["figure_schema"])
+        return target
+
+
+@dataclass
+class Panel:
+    """子图（第二十五节）：独立坐标系。"""
+
+    panel_id: str = field(default_factory=lambda: _uid("pan"))
+    label: str = ""                          # a/b/c…
+    title: str = ""                          # 【E3↑】子图标题（"subsp. ilex"等 panel 顶部文本——treatment 第 1 列来源）
+    bbox_analysis: tuple[float, float, float, float] = (0, 0, 0, 0)  # target crop 坐标
+    axis_groups: list["AxisGroup"] = field(default_factory=list)
+    series: list["Series"] = field(default_factory=list)
+    warnings: list[dict] = field(default_factory=list)
+    significance_marks: list[dict] = field(default_factory=list)  # 【E1】星号/ns 位置标注（分析期收集，schema 建立时汇总）
+
+    def group(self, role: str = "y", side: str = "") -> Optional["AxisGroup"]:
+        for g in self.axis_groups:
+            if g.role == role and (not side or g.side == side):
+                return g
+        return None
+
+    def to_dict(self) -> dict:
+        return {
+            "panel_id": self.panel_id, "label": self.label,
+            "title": self.title,
+            "bbox_analysis": list(self.bbox_analysis),
+            "axis_groups": [g.to_dict() for g in self.axis_groups],
+            "series": [s.to_dict() for s in self.series],
+            "warnings": self.warnings,
+            "significance_marks": self.significance_marks,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Panel":
+        panel = cls(
+            panel_id=data["panel_id"], label=data.get("label", ""),
+            title=data.get("title", ""),
+            bbox_analysis=tuple(data.get("bbox_analysis", (0, 0, 0, 0))),
+            warnings=data.get("warnings", []),
+        )
+        panel.axis_groups = [AxisGroup.from_dict(g) for g in data.get("axis_groups", [])]
+        panel.series = [Series.from_dict(s) for s in data.get("series", [])]
+        panel.significance_marks = list(data.get("significance_marks", []))
+        return panel
+
+
+# ====================================================================== 轴
+
+class ReviewState:
+    AUTO_PASSED = "AUTO_PASSED"          # 高置信度自动通过
+    PENDING = "PENDING_REVIEW"           # 建议确认
+    FORCED_REVIEW = "FORCED_REVIEW"      # 低置信度强制审核
+    CONFIRMED = "CONFIRMED"              # 用户已确认
+    MANUAL_CORRECTED = "MANUAL_CORRECTED"
+
+
+@dataclass
+class AxisTick:
+    """一个刻度：像素位置（panel analysis 坐标）+ 语义值。"""
+
+    tick_id: str = field(default_factory=lambda: _uid("tick"))
+    pixel: float = 0.0
+    value: float = 0.0
+    text: str = ""
+    kind: str = "numeric"                 # numeric/full-date/...
+    source: str = "auto"                  # auto | manual
+    confidence: float = 1.0
+
+    def to_dict(self) -> dict:
+        return {"tick_id": self.tick_id, "pixel": self.pixel, "value": self.value,
+                "text": self.text, "kind": self.kind, "source": self.source,
+                "confidence": self.confidence}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "AxisTick":
+        return cls(**data)
+
+
+@dataclass
+class AxisGroup:
+    """轴组（第十五/十六节）：X1/Y1/Y2…各自独立 model，不写死左右。"""
+
+    group_id: str = field(default_factory=lambda: _uid("axg"))
+    role: str = "y"                       # x | y
+    side: str = "left"                    # left | right | bottom | top
+    label: str = ""
+    unit: str = ""
+    ticks: list[AxisTick] = field(default_factory=list)
+    tick_color: Optional[tuple[int, int, int]] = None   # 刻度文字颜色（RGB；双 Y 样式匹配用）
+    # AxisModel 参数（linear/log10/ln/datetime/category + a/b/broken）
+    model_type: str = "linear"
+    model_params: dict = field(default_factory=dict)   # {a,b} 或 {segments}
+    fit_error: dict = field(default_factory=dict)      # {r2, rmse, normalized_rmse}
+    confidence: float = 0.0
+    review_state: str = ReviewState.PENDING
+    pixel_to_value_cache: dict = field(default_factory=dict)  # 最近一次校验映射
+
+    def to_dict(self) -> dict:
+        return {
+            "group_id": self.group_id, "role": self.role, "side": self.side,
+            "label": self.label, "unit": self.unit,
+            "ticks": [t.to_dict() for t in self.ticks],
+            "tick_color": list(self.tick_color) if self.tick_color else None,
+            "model_type": self.model_type, "model_params": self.model_params,
+            "fit_error": self.fit_error, "confidence": self.confidence,
+            "review_state": self.review_state,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "AxisGroup":
+        group = cls(
+            group_id=data["group_id"], role=data.get("role", "y"),
+            side=data.get("side", "left"), label=data.get("label", ""),
+            unit=data.get("unit", ""),
+            tick_color=tuple(data["tick_color"]) if data.get("tick_color") else None,
+            model_type=data.get("model_type", "linear"),
+            model_params=data.get("model_params", {}),
+            fit_error=data.get("fit_error", {}),
+            confidence=data.get("confidence", 0),
+            review_state=data.get("review_state", ReviewState.PENDING),
+        )
+        group.ticks = [AxisTick.from_dict(t) for t in data.get("ticks", [])]
+        return group
+
+
+# ====================================================================== 数据点
+
+@dataclass
+class DataPoint:
+    """一个数据点：像素（panel analysis 坐标）为真值源，数值经 AxisGroup 计算。"""
+
+    point_id: str = field(default_factory=lambda: _uid("pt"))
+    pixel_x: float = 0.0
+    pixel_y: float = 0.0
+    x_value: Optional[float] = None
+    y_value: Optional[float] = None
+    error: Optional[float] = None
+    error_upper: Optional[float] = None
+    error_lower: Optional[float] = None
+    error_pixel_upper: Optional[float] = None   # 误差棒上端像素（重算用）
+    error_pixel_lower: Optional[float] = None
+    confidence: float = 0.0
+    review_state: str = ReviewState.PENDING
+    source: str = "auto"                  # auto | manual
+    original_y_value: Optional[float] = None    # 机器原始值（人工修正不覆盖，第三十九节）
+    correction_reason: str = ""
+    extra: dict = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {
+            "point_id": self.point_id, "pixel_x": self.pixel_x, "pixel_y": self.pixel_y,
+            "x_value": self.x_value, "y_value": self.y_value,
+            "error": self.error, "error_upper": self.error_upper, "error_lower": self.error_lower,
+            "error_pixel_upper": self.error_pixel_upper, "error_pixel_lower": self.error_pixel_lower,
+            "confidence": self.confidence, "review_state": self.review_state,
+            "source": self.source, "original_y_value": self.original_y_value,
+            "correction_reason": self.correction_reason, "extra": self.extra,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "DataPoint":
+        return cls(**data)
+
+
+@dataclass
+class Series:
+    """数据系列（显式关联 Y 轴组，第十五节）。"""
+
+    series_id: str = field(default_factory=lambda: _uid("ser"))
+    name: str = "Unknown Series"
+    axis_group_id: str = ""               # 关联的 Y 轴组
+    color_bgr: Optional[tuple[int, int, int]] = None
+    marker_shape: str = ""
+    points: list[DataPoint] = field(default_factory=list)
+    review_state: str = ReviewState.PENDING
+
+    def to_dict(self) -> dict:
+        return {
+            "series_id": self.series_id, "name": self.name,
+            "axis_group_id": self.axis_group_id,
+            "color_bgr": list(self.color_bgr) if self.color_bgr else None,
+            "marker_shape": self.marker_shape,
+            "points": [p.to_dict() for p in self.points],
+            "review_state": self.review_state,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Series":
+        series = cls(
+            series_id=data["series_id"], name=data.get("name", ""),
+            axis_group_id=data.get("axis_group_id", ""),
+            color_bgr=tuple(data["color_bgr"]) if data.get("color_bgr") else None,
+            marker_shape=data.get("marker_shape", ""),
+            review_state=data.get("review_state", ReviewState.PENDING),
+        )
+        series.points = [DataPoint.from_dict(p) for p in data.get("points", [])]
+        return series
+
+
+# ====================================================================== 工程
+
+@dataclass
+class WorkbenchProject:
+    """工程 = 文档 + 目标集合 + 全部校核状态（P10 持久化单位）。"""
+
+    document_path: str = ""
+    document_hash: str = ""
+    mode: str = "SEMI_AUTO"               # AUTO | SEMI_AUTO | MANUAL_ASSISTED
+    targets: list[ExtractionTarget] = field(default_factory=list)
+    corrections_log: list[dict] = field(default_factory=list)
+    llm_usage: list[dict] = field(default_factory=list)
+    created_at: float = field(default_factory=time.time)
+    updated_at: float = field(default_factory=time.time)
+
+    def to_dict(self) -> dict:
+        return {
+            "document_path": self.document_path, "document_hash": self.document_hash,
+            "mode": self.mode,
+            "targets": [t.to_dict() for t in self.targets],
+            "corrections_log": self.corrections_log,
+            "llm_usage": self.llm_usage,
+            "created_at": self.created_at, "updated_at": self.updated_at,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "WorkbenchProject":
+        project = cls(
+            document_path=data.get("document_path", ""),
+            document_hash=data.get("document_hash", ""),
+            mode=data.get("mode", "SEMI_AUTO"),
+            corrections_log=data.get("corrections_log", []),
+            llm_usage=data.get("llm_usage", []),
+            created_at=data.get("created_at", time.time()),
+            updated_at=data.get("updated_at", time.time()),
+        )
+        project.targets = [ExtractionTarget.from_dict(t) for t in data.get("targets", [])]
+        return project

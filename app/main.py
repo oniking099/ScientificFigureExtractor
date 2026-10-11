@@ -1,0 +1,85 @@
+"""程序入口。
+
+用法：
+    python -m app.main                # 启动 GUI
+    python -m app.main --check-env    # 仅检测计算环境并打印，退出码 0
+    python -m app.main --config path/to/user.yaml
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="ScientificFigureExtractor", description="科研论文图表数据提取与人工校核工作台")
+    parser.add_argument("--config", default=None, help="默认配置路径（默认 config/default.yaml）")
+    parser.add_argument("--check-env", action="store_true", help="检测 CPU/GPU 环境后退出（无 GUI）")
+    parser.add_argument("--debug", action="store_true", help="DEBUG 日志级别")
+    parser.add_argument("--batch", action="store_true", help="打开旧版批量自动模式（跳过人工校核工作台）")
+    parser.add_argument("--document", default="", help="直接打开指定 PDF/DOCX 进入工作台")
+    return parser
+
+
+def run_check_env(context) -> int:
+    compute = context.compute
+    info = compute.describe()
+    caps = compute.capabilities
+    print("=" * 62)
+    print("ScientificFigureExtractor 计算环境自检")
+    print("=" * 62)
+    for key, value in info.items():
+        print(f"  {key:　<4}: {value}")
+    print(f"  PyTorch CUDA : {'可用' if caps.torch_cuda else '不可用/未安装'}")
+    print(f"  Paddle CUDA  : {'可用' if caps.paddle_cuda else '不可用/未安装'}")
+    print(f"  DirectML     : {'可用' if caps.directml else '不可用/未安装'}")
+    if caps.system_gpus:
+        print("  物理 GPU     :")
+        for gpu in caps.system_gpus:
+            vram = f"{gpu.vram_gb}GB" if gpu.vram_gb else "显存未知"
+            print(f"    - [{gpu.vendor}] {gpu.model}（{vram}）")
+    print(f"  CPU 并行     : {context.config.cpu_workers()} 线程")
+    print(f"  Python       : {sys.version.split()[0]}")
+    print("=" * 62)
+    print(compute.summary_line())
+    if compute.fallback_reason:
+        print(f"[提示] {compute.fallback_reason}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+
+    from app.core.context import AppContext
+
+    context = AppContext.build(config_path=args.config)
+    if args.debug:
+        from app.core.logger import setup_logging
+
+        setup_logging(level="DEBUG", console=True)
+
+    if args.check_env:
+        return run_check_env(context)
+
+    from PySide6.QtWidgets import QApplication
+
+    if args.batch:
+        from app.gui.main_window import MainWindow
+
+        app = QApplication(sys.argv)
+        window = MainWindow(context)
+        window.show()
+        window.show_welcome_once()
+        return app.exec()
+
+    from app.gui.workbench_window import WorkbenchWindow
+
+    app = QApplication(sys.argv)
+    window = WorkbenchWindow(context, document_path=args.document)
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

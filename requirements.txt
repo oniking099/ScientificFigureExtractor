@@ -1,0 +1,15 @@
+# 运行时公共依赖（CPU/GPU 通用）
+# 完整安装（CPU 版）: pip install -r requirements-cpu.txt
+# GPU 版:             pip install -r requirements-gpu.txt
+
+PySide6>=6.6,<7
+PyMuPDF>=1.24
+opencv-python>=4.9
+numpy>=1.26
+scipy>=1.11
+Pillow>=10.0
+pandas>=2.1
+openpyxl>=3.1
+PyYAML>=6.0
+paddleocr==2.8.1         # OCR 引擎（CPU/GPU 由 requirements-cpu/gpu 的 paddlepaddle 决定）
+matplotlib>=3.8          # 合成测试图生成器（Synthetic Fixture Generator）

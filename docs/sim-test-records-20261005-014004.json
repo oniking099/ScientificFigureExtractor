@@ -1,0 +1,1211 @@
+[
+ {
+  "paper": "2025-1 Alonso et al.2014/2025-1 Alonso et al.2014.pdf",
+  "targets": [
+   {
+    "page": 7,
+    "bbox": [
+     36,
+     56,
+     572,
+     743
+    ],
+    "truth_markers": 2,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 2,
+        "texts": [
+         "WW",
+         "DS"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 8,
+        "texts": [
+         "0",
+         "2",
+         "4",
+         "6",
+         "8",
+         "10",
+         "12",
+         "14"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_CATEGORY_FALLBACK"
+      ]
+     },
+     {
+      "label": "c",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 2,
+        "texts": [
+         "DS",
+         "MDS"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_CATEGORY_FALLBACK",
+       "AXIS_MODEL_FAILED"
+      ]
+     },
+     {
+      "label": "d",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 3,
+        "texts": [
+         "M",
+         "D",
+         "S"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_MODEL_FAILED"
+      ]
+     },
+     {
+      "label": "e",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 3,
+        "texts": [
+         "WW",
+         "DS",
+         "MDS"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_CATEGORY_FALLBACK",
+       "AXIS_MODEL_FAILED"
+      ]
+     },
+     {
+      "label": "f",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "ln",
+        "n_ticks": 3,
+        "texts": [
+         "0.05",
+         "0.01",
+         "0.001"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 2,
+        "texts": [
+         "3",
+         "5"
+        ]
+       }
+      ],
+      "series": [
+       {
+        "name": "Series 1",
+        "n": 2
+       }
+      ],
+      "n_points": 2,
+      "sample": [
+       [
+        0.0,
+        5.67
+       ],
+       [
+        0.0,
+        6.33
+       ]
+      ],
+      "warnings": [
+       "VECTOR_SOURCE"
+      ]
+     }
+    ]
+   },
+   {
+    "page": 8,
+    "bbox": [
+     23,
+     56,
+     559,
+     292
+    ],
+    "truth_markers": 24,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 6,
+        "texts": [
+         "150",
+         "100",
+         "200",
+         "250",
+         "0",
+         "50"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 7,
+        "texts": [
+         "0.5",
+         "0.6",
+         "0.7",
+         "0.8",
+         "0.9",
+         "1.0",
+         "1.1"
+        ]
+       }
+      ],
+      "series": [
+       {
+        "name": "Series 1",
+        "n": 6
+       },
+       {
+        "name": "Series 2",
+        "n": 6
+       }
+      ],
+      "n_points": 12,
+      "sample": [
+       [
+        -0.11,
+        1.0
+       ],
+       [
+        19.51,
+        0.92
+       ],
+       [
+        192.45,
+        0.83
+       ],
+       [
+        -0.11,
+        1.0
+       ],
+       [
+        19.46,
+        0.83
+       ],
+       [
+        192.45,
+        0.87
+       ]
+      ],
+      "warnings": [
+       "VECTOR_SOURCE"
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 5,
+        "texts": [
+         "50",
+         "100",
+         "150",
+         "200",
+         "0"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 7,
+        "texts": [
+         "0.5",
+         "0.6",
+         "0.7",
+         "0.8",
+         "0.9",
+         "1.0",
+         "1.1"
+        ]
+       }
+      ],
+      "series": [
+       {
+        "name": "Series 1",
+        "n": 6
+       },
+       {
+        "name": "Series 2",
+        "n": 6
+       }
+      ],
+      "n_points": 12,
+      "sample": [
+       [
+        276.68,
+        1.0
+       ],
+       [
+        358.04,
+        0.92
+       ],
+       [
+        445.35,
+        0.83
+       ],
+       [
+        276.68,
+        1.0
+       ],
+       [
+        348.25,
+        0.83
+       ],
+       [
+        425.01,
+        0.87
+       ]
+      ],
+      "warnings": [
+       "VECTOR_SOURCE"
+      ]
+     },
+     {
+      "label": "c",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     }
+    ]
+   },
+   {
+    "page": 5,
+    "bbox": [
+     36,
+     77,
+     572,
+     493
+    ],
+    "truth_markers": 84,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 4,
+        "texts": [
+         "1999",
+         "2000",
+         "1999",
+         "2000"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "ln",
+        "n_ticks": 3,
+        "texts": [
+         "0.05",
+         "2",
+         "03"
+        ]
+       }
+      ],
+      "series": [
+       {
+        "name": "Series 1",
+        "n": 28
+       },
+       {
+        "name": "Series 2",
+        "n": 28
+       },
+       {
+        "name": "Series 3",
+        "n": 28
+       }
+      ],
+      "n_points": 84,
+      "sample": [
+       [
+        -0.21,
+        0.58
+       ],
+       [
+        0.01,
+        0.55
+       ],
+       [
+        0.15,
+        0.42
+       ],
+       [
+        -0.21,
+        0.67
+       ],
+       [
+        0.01,
+        0.69
+       ],
+       [
+        0.15,
+        0.58
+       ],
+       [
+        -0.2,
+        0.71
+       ],
+       [
+        0.01,
+        0.81
+       ],
+       [
+        0.15,
+        0.6
+       ]
+      ],
+      "warnings": [
+       "VECTOR_SOURCE"
+      ]
+     }
+    ]
+   }
+  ],
+  "elapsed": 8.412972688674927
+ },
+ {
+  "paper": "2025-13 Feng et al.2011/2025-13 Feng et al.2011.pdf",
+  "targets": [],
+  "elapsed": 0.0
+ },
+ {
+  "paper": "2025-18 Gao et al.2017/2025-18 Gao et al.2017.pdf",
+  "targets": [],
+  "elapsed": 0.0
+ },
+ {
+  "paper": "2025-24 Hoshika et al.2013/2025-24 Hoshika et al.2013.pdf",
+  "targets": [
+   {
+    "page": 2,
+    "bbox": [
+     24,
+     74,
+     581,
+     752
+    ],
+    "truth_markers": 0,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_NEED_TICKS",
+       "AXIS_MODEL_FAILED"
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 3,
+        "texts": [
+         "27.4",
+         "14.5",
+         "17.0"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_NEED_TICKS",
+       "AXIS_MODEL_FAILED"
+      ]
+     },
+     {
+      "label": "c",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 5,
+        "texts": [
+         "6",
+         "m",
+         "1.2",
+         "m",
+         "1.2"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "category",
+        "n_ticks": 6,
+        "texts": [
+         "2",
+         "2.1",
+         "2009",
+         "2.2",
+         "0.2",
+         "0.216"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "PANEL_ANALYSIS_FAILED"
+      ]
+     },
+     {
+      "label": "d",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 10,
+        "texts": [
+         "carried",
+         "out",
+         "on",
+         "a",
+         "day",
+         "between",
+         "9:00",
+         "and"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 4,
+        "texts": [
+         "12.3",
+         "24.3",
+         "70",
+         "2.4"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_CATEGORY_FALLBACK",
+       "PANEL_ANALYSIS_FAILED"
+      ]
+     }
+    ]
+   },
+   {
+    "page": 4,
+    "bbox": [
+     24,
+     65,
+     581,
+     311
+    ],
+    "truth_markers": 0,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 15,
+        "texts": [
+         "three",
+         "Agrowth,",
+         "net",
+         "rate",
+         "at",
+         "growing",
+         "CO2",
+         "(380"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_CATEGORY_FALLBACK",
+       "AXIS_MODEL_FAILED"
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     }
+    ]
+   }
+  ],
+  "elapsed": 3.5157017707824707
+ },
+ {
+  "paper": "2025-27 Kinose et al.2020/2025-27 Kinose et al.2020.pdf",
+  "targets": [
+   {
+    "page": 7,
+    "bbox": [
+     33,
+     27,
+     562,
+     576
+    ],
+    "truth_markers": 244,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 4,
+        "texts": [
+         "15",
+         "15",
+         "21",
+         "2014-05"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_MODEL_FAILED"
+      ]
+     }
+    ]
+   },
+   {
+    "page": 1,
+    "bbox": [
+     33,
+     42,
+     562,
+     576
+    ],
+    "truth_markers": 0,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     }
+    ]
+   },
+   {
+    "page": 4,
+    "bbox": [
+     33,
+     27,
+     562,
+     512
+    ],
+    "truth_markers": 0,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 2,
+        "texts": [
+         "298R",
+         "["
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_CATEGORY_FALLBACK",
+       "AXIS_MODEL_FAILED"
+      ]
+     },
+     {
+      "label": "c",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 7,
+        "texts": [
+         "Measured:",
+         "was",
+         "conducted",
+         "in",
+         "the",
+         "present",
+         "study"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_CATEGORY_FALLBACK",
+       "AXIS_MODEL_FAILED"
+      ]
+     }
+    ]
+   }
+  ],
+  "elapsed": 3.583683490753174
+ },
+ {
+  "paper": "2025-28 Li et al.2016/2025-28 Li et al.2016.pdf",
+  "targets": [
+   {
+    "page": 2,
+    "bbox": [
+     16,
+     79,
+     572,
+     794
+    ],
+    "truth_markers": 0,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     }
+    ]
+   },
+   {
+    "page": 4,
+    "bbox": [
+     16,
+     287,
+     572,
+     794
+    ],
+    "truth_markers": 0,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 5,
+        "texts": [
+         "Effects",
+         "of",
+         "O3",
+         "on",
+         "Pro"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 3,
+        "texts": [
+         "03",
+         "3.3",
+         "03"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_CATEGORY_FALLBACK",
+       "PANEL_ANALYSIS_FAILED"
+      ]
+     },
+     {
+      "label": "c",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 10,
+        "texts": [
+         "biomass",
+         "and",
+         "grain",
+         "yield",
+         "(Fig.",
+         "5A",
+         "and",
+         "B)."
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 2,
+        "texts": [
+         "03",
+         "03"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_CATEGORY_FALLBACK"
+      ]
+     },
+     {
+      "label": "d",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 4,
+        "texts": [
+         "A0",
+         "A1",
+         "A2",
+         "E2"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 2,
+        "texts": [
+         "9",
+         "6"
+        ]
+       }
+      ],
+      "series": [
+       {
+        "name": "Series 1",
+        "n": 3
+       }
+      ],
+      "n_points": 3,
+      "sample": [
+       [
+        0.0,
+        -25.07
+       ],
+       [
+        0.0,
+        -20.79
+       ],
+       [
+        0.0,
+        -20.09
+       ]
+      ],
+      "warnings": [
+       "X_CATEGORY_FALLBACK"
+      ]
+     },
+     {
+      "label": "e",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 4,
+        "texts": [
+         "A0",
+         "A1",
+         "A2",
+         "E0"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_CATEGORY_FALLBACK",
+       "AXIS_MODEL_FAILED"
+      ]
+     },
+     {
+      "label": "f",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_NEED_TICKS",
+       "AXIS_MODEL_FAILED"
+      ]
+     }
+    ]
+   },
+   {
+    "page": 5,
+    "bbox": [
+     25,
+     679,
+     581,
+     794
+    ],
+    "truth_markers": 0,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_NEED_TICKS",
+       "AXIS_MODEL_FAILED"
+      ]
+     }
+    ]
+   }
+  ],
+  "elapsed": 5.642171144485474
+ },
+ {
+  "paper": "20250507-2 Lyu Y et al.2024/20250507-2 Lyu Y et al.2024.pdf",
+  "targets": [
+   {
+    "page": 5,
+    "bbox": [
+     30,
+     7,
+     565,
+     822
+    ],
+    "truth_markers": 0,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 3,
+        "texts": [
+         "2.7",
+         "2.6",
+         "3.1"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 7,
+        "texts": [
+         "6.6",
+         "0.15",
+         "48.1",
+         "0.73",
+         "26.6",
+         "59.3",
+         "2.2"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "PANEL_ANALYSIS_FAILED"
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "linear",
+        "n_ticks": 3,
+        "texts": [
+         "2.44",
+         "08",
+         "10"
+        ]
+       },
+       {
+        "role": "y",
+        "side": "left",
+        "model": "linear",
+        "n_ticks": 2,
+        "texts": [
+         "03",
+         "06"
+        ]
+       }
+      ],
+      "series": [
+       {
+        "name": "Unknown Series",
+        "n": 8
+       }
+      ],
+      "n_points": 8,
+      "sample": [
+       [
+        7.23,
+        3.58
+       ],
+       [
+        4.47,
+        -0.22
+       ],
+       [
+        4.45,
+        0.36
+       ]
+      ],
+      "warnings": []
+     }
+    ]
+   },
+   {
+    "page": 4,
+    "bbox": [
+     45,
+     7,
+     309,
+     638
+    ],
+    "truth_markers": 0,
+    "panels": [
+     {
+      "label": "a",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     },
+     {
+      "label": "b",
+      "axes": [
+       {
+        "role": "x",
+        "side": "bottom",
+        "model": "category",
+        "n_ticks": 11,
+        "texts": [
+         "The",
+         "rb_O3",
+         "was",
+         "calculated",
+         "from",
+         "wind",
+         "speed",
+         "(u,"
+        ]
+       }
+      ],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "X_CATEGORY_FALLBACK",
+       "AXIS_MODEL_FAILED"
+      ]
+     }
+    ]
+   },
+   {
+    "page": 2,
+    "bbox": [
+     30,
+     30,
+     565,
+     812
+    ],
+    "truth_markers": 0,
+    "panels": [
+     {
+      "label": "main",
+      "axes": [],
+      "series": [],
+      "n_points": 0,
+      "sample": [],
+      "warnings": [
+       "AXIS_NOT_FOUND"
+      ]
+     }
+    ]
+   }
+  ],
+  "elapsed": 16.937999963760376
+ },
+ {
+  "paper": "20250508-1 Modelski et al.2024/20250508-1 Modelski et al.2024.pdf",
+  "targets": [],
+  "elapsed": 0.0
+ }
+]

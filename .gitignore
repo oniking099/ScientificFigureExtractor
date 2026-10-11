@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+logs/
+tasks/
+.cache/
+dist/
+build/
+*.spec
+config/user.yaml
+.pytest_tmp/
+.deps_stamp
+
+# V3 测试产物（大日志）
+v3test/radar_*.txt
+v3test/**/radar_*.txt
