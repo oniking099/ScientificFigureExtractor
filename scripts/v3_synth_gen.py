@@ -170,6 +170,12 @@ def gen_case(case_id, rng, out_dir: Path):
     flat = [a for row in axes for a in row]
     for pi, ax in enumerate(flat):
         gt = _draw_one(ax, nprng, axis_kind, plot_kind, err_kind, style, palette)
+        if rows * cols > 1:
+            # 【M4-2 验证】多 panel 子图标签 (a)(b)…——确定性分支（不加
+            # rng.choice，随机流不移位，与旧套件同分布同数据）：接通引擎
+            # 的"标签网格强证据"结构化分割（r3x3 档 0% 的靶点）
+            ax.text(0.02, 0.97, f"({chr(ord('a') + pi)})", transform=ax.transAxes,
+                    fontsize=9 * fs, fontweight="bold", va="top")
         if axis_kind == "dual_y" and pi % 2 == 1:
             ax2 = ax.twinx()
             ax2.set_ylabel("Y2 (unit2)")
@@ -205,7 +211,7 @@ def gen_case(case_id, rng, out_dir: Path):
     return gt
 
 
-def main(n_cases=520, out=r"G:\project\ACP\ScientificFigureExtractor\v3test\tier1"):
+def main(n_cases=520, out=r"D:\project\ACP\v3test\tier1"):
     out_dir = Path(out)
     out_dir.mkdir(parents=True, exist_ok=True)
     rng = random.Random(20261006)

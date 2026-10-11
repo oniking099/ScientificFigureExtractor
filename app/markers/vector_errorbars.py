@@ -126,10 +126,11 @@ def _errorbars_from_polyline_segments(drawings, transform: CropTransform,
                     and min(upper_py, lower_py) <= panel_px[3] + 4
                     and max(upper_py, lower_py) >= panel_px[1] - 4):
                 continue
-            # 去重：同 x（±1.5pt）且 y 范围重叠的竖段只取一条（折线段被
-            # 多个子 path 重复描述时）
-            if any(abs(px - sx) < 1.5 * scale and not (
-                    lower_py < su - 2 or upper_py > sl + 2)
+            # 去重（【M6】收紧）：同一子 path 重复描述的段 = y 范围几乎完全
+            # 重叠才剔除；marker 上下两条"半棒"在边缘仅重叠 ~0.2pt（结构性
+            # 相接，不是重复）——旧"任一重叠即剔"会把下半棒砍掉（半幅缺陷）
+            if any(abs(px - sx) < 1.5 * scale and _overlap_ratio(
+                    upper_py, lower_py, su, sl) > 0.8
                    for sx, su, sl in seen_x):
                 continue
             seen_x.append((px, upper_py, lower_py))
@@ -155,33 +156,164 @@ def _cap_at(drawings, x_pt: float, y_pt: float, clip, scale) -> bool:
     return False
 
 
-def attach_errorbars(markers, errorbars, *, x_tol_pt: float = 2.0) -> dict[int, VectorErrorbar]:
-    """marker ↔ 茎按 x 配对（±x_tol_pt=2.0 内最近，且茎须在 marker 上下
-    两侧延伸——对称校验：茎两端分居 marker 中心 y 两侧），返回 marker
-    下标 → 茎。配不到的点不进表（误差留空，绝不硬配）。
+def _overlap_ratio(a1, a2, b1, b2) -> float:
+    """两 y 区间的重叠比例（相对较短区间）。"""
+    inter = max(0.0, min(a2, b2) - max(a1, b1))
+    shorter = min(a2 - a1, b2 - b1)
+    return inter / shorter if shorter > 0 else 0.0
 
-    markers: MarkerCandidate（analysis px 全局坐标）；一对多时取最近。
+
+# ---------------------------------------------------------------- 带状误差
+class BandErrorRegion:
+    """【M6】阴影误差带：大面积彩色折线填充多边形。
+
+    上边=数据+误差上界、下边=数据-误差下界；y_upper(x)/y_lower(x) 线性
+    插值取任意 x 的边界；中点=数据线位置语义。
+    """
+
+    def __init__(self, x_pts: list[float], upper: list[float], lower: list[float],
+                 color_rgb) -> None:
+        order = sorted(range(len(x_pts)), key=lambda i: x_pts[i])
+        self.xs = [x_pts[i] for i in order]
+        self.us = [upper[i] for i in order]
+        self.ls = [lower[i] for i in order]
+        self.color_rgb = color_rgb
+
+    @property
+    def x_range(self) -> tuple[float, float]:
+        return (self.xs[0], self.xs[-1]) if self.xs else (0.0, 0.0)
+
+    def y_at(self, x: float) -> Optional[tuple[float, float]]:
+        """(upper_y, lower_y) 线性插值；x 出界返回 None。"""
+        xs = self.xs
+        if len(xs) < 2 or x < xs[0] or x > xs[-1]:
+            return None
+        import bisect
+        k = bisect.bisect_right(xs, x) - 1
+        if k >= len(xs) - 1:
+            return (self.us[-1], self.ls[-1])
+        t = (x - xs[k]) / max(xs[k + 1] - xs[k], 1e-9)
+        return (self.us[k] + (self.us[k + 1] - self.us[k]) * t,
+                self.ls[k] + (self.ls[k + 1] - self.ls[k]) * t)
+
+
+def extract_pdf_bands(pdf_page, transform: CropTransform,
+                      panel_px: Optional[tuple] = None) -> list[BandErrorRegion]:
+    """提取 panel 内的带状误差填充（fill 非白、多段折线、面积 >4% plot）。
+
+    顶点双链：matplotlib fill_between 的 path 为上边（左→右）+ 下边
+    （右→左）闭合——按弧长中点分前后两半，前半=一条边、后半=另一条，
+    y 均值小者为上边（屏幕坐标 y 向下）。
+    """
+    regions: list[BandErrorRegion] = []
+    try:
+        drawings = pdf_page.get_drawings()
+    except Exception:
+        return []
+    clip = transform.clip_pt or transform.bbox_pt
+    scale = transform.scale
+    plot_area = ((panel_px[2] - panel_px[0]) * (panel_px[3] - panel_px[1])
+                 if panel_px else 0.0)
+    for d in drawings:
+        fill = d.get("fill")
+        if fill is None:
+            continue
+        r, g, b = (fill if isinstance(fill, (tuple, list)) else (1, 1, 1))[:3]
+        if r > 0.92 and g > 0.92 and b > 0.92:
+            continue  # 白底/面板底
+        rect = d.get("rect")
+        if rect is None or rect.width < 20 or rect.height < 8:
+            continue
+        if plot_area and rect.width * rect.height < 0.04 * plot_area / (scale * scale):
+            continue
+        pts: list[tuple[float, float]] = []
+        for it in (d.get("items") or []):
+            if it[0] != "l":
+                continue
+            for p in (it[1], it[2]):
+                q = (round(p.x, 2), round(p.y, 2))
+                if not pts or pts[-1] != q:
+                    pts.append(q)
+        if len(pts) < 6:
+            continue
+        # 弧长中点分两链
+        total = sum(((pts[i+1][0]-pts[i][0])**2 + (pts[i+1][1]-pts[i][1])**2) ** 0.5
+                    for i in range(len(pts) - 1))
+        acc, mid = 0.0, total / 2
+        split = 1
+        for i in range(len(pts) - 1):
+            acc += ((pts[i+1][0]-pts[i][0])**2 + (pts[i+1][1]-pts[i][1])**2) ** 0.5
+            if acc >= mid:
+                split = i + 1
+                break
+        chain_a, chain_b = pts[:split], pts[split:]
+        if len(chain_a) < 3 or len(chain_b) < 3:
+            continue
+        # y 均值小者（屏幕上）为上边；统一左→右排序
+        if sum(p[1] for p in chain_a) / len(chain_a) < \
+                sum(p[1] for p in chain_b) / len(chain_b):
+            upper, lower = chain_a, chain_b
+        else:
+            upper, lower = chain_b, chain_a
+        upper = sorted(upper)
+        lower = sorted(lower)
+        xs_px = [(p[0] - clip[0]) * scale for p in upper]
+        us_px = [(p[1] - clip[1]) * scale for p in upper]
+        # lower 链对齐到 upper 的 x 网格（线性插值）
+        import bisect
+        lx = [(p[0] - clip[0]) * scale for p in lower]
+        ly = [(p[1] - clip[1]) * scale for p in lower]
+        ls_px = []
+        for x in xs_px:
+            if x <= lx[0]:
+                ls_px.append(ly[0])
+                continue
+            if x >= lx[-1]:
+                ls_px.append(ly[-1])
+                continue
+            k = bisect.bisect_right(lx, x) - 1
+            t = (x - lx[k]) / max(lx[k + 1] - lx[k], 1e-9)
+            ls_px.append(ly[k] + (ly[k + 1] - ly[k]) * t)
+        regions.append(BandErrorRegion(xs_px, us_px, ls_px, (r, g, b)))
+    return regions
+
+
+def attach_errorbars(markers, errorbars, *, x_tol_pt: float = 2.0) -> dict[int, VectorErrorbar]:
+    """【M6】marker 锚定聚合（V2 尾期实证方案落地）：
+
+    一根误差棒在 PDF 里常为**两条独立短竖段**（marker 上下各一条、紧贴
+    边缘起笔 ~3.3pt）——旧"整茎配对"三个连锁缺陷：单段只覆盖半幅 /
+    一对一配对闲置一半 / 上段独自存在被当全幅。锚定聚合：每 marker 在
+    ±x_tol x 带内收集"紧贴段"（段端距 marker 中心 ≤ marker 高 + 4px），
+    上侧段最高延伸端 = error_upper、下侧段最低延伸端 = error_lower，
+    多段聚合全幅；紧贴判据同时防远处无关段混入。配不到不进表（宁缺勿假）。
     """
     assignment: dict[int, VectorErrorbar] = {}
-    used: set[int] = set()
     scale_hint = 4.0   # analysis 300dpi ≈ 4.17 px/pt；容差按 pt×scale_hint 近似
     for index, marker in enumerate(markers):
-        best, best_dx = None, x_tol_pt * scale_hint
-        for ei, bar in enumerate(errorbars):
-            if ei in used:
-                continue
-            dx = abs(bar.x - marker.center.x)
-            if dx <= best_dx:
-                best, best_dx = ei, dx
-        if best is None:
+        x_win = x_tol_pt * scale_hint
+        near = [bar for bar in errorbars if abs(bar.x - marker.center.x) <= x_win]
+        if not near:
             continue
-        bar = errorbars[best]
-        # 对称校验：茎上端在 marker 上方、下端在 marker 下方（分居两侧）
-        if not (bar.upper_y <= marker.center.y + 1 and
-                bar.lower_y >= marker.center.y - 1):
+        touch = marker.bbox.height + 4.0  # 紧贴门：段端贴 marker 边缘起笔
+        uppers = [b for b in near if b.upper_y < marker.center.y
+                  and abs(b.lower_y - marker.center.y) <= touch]
+        lowers = [b for b in near if b.lower_y > marker.center.y
+                  and abs(b.upper_y - marker.center.y) <= touch]
+        mids = [b for b in near
+                if b.upper_y >= marker.center.y - 1 >= b.lower_y]
+        if not (uppers or lowers or mids):
             continue
-        used.add(best)
-        assignment[index] = bar
+        upper_y = min([b.upper_y for b in uppers] + [b.lower_y for b in mids]
+                      + [marker.center.y]) if (uppers or mids) else marker.center.y
+        lower_y = max([b.lower_y for b in lowers] + [b.upper_y for b in mids]
+                      + [marker.center.y]) if (lowers or mids) else marker.center.y
+        if lower_y - upper_y < 2.0:  # 噪声门
+            continue
+        has_cap = any(b.has_cap for b in (uppers + lowers + mids))
+        assignment[index] = VectorErrorbar(
+            x=marker.center.x, upper_y=upper_y, lower_y=lower_y,
+            w_pt=2.0, h_pt=(lower_y - upper_y) / scale_hint, has_cap=has_cap)
     return assignment
 
 

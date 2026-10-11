@@ -48,7 +48,23 @@ def run_check_env(context) -> int:
     return 0
 
 
+def _ensure_writable_streams() -> None:
+    """windowed exe（无控制台）下 sys.stdout/stderr 为 None：tqdm/paddleocr 等库会崩。
+
+    换 StringIO 并禁用 tqdm（V2 时代验证过的做法）；控制台模式零影响。
+    """
+    import io
+    import os
+
+    if sys.stdout is None:
+        sys.stdout = io.StringIO()
+        os.environ["TQDM_DISABLE"] = "1"
+    if sys.stderr is None:
+        sys.stderr = io.StringIO()
+
+
 def main(argv: list[str] | None = None) -> int:
+    _ensure_writable_streams()
     args = build_parser().parse_args(argv)
 
     from app.core.context import AppContext

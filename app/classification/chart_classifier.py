@@ -32,8 +32,14 @@ class ChartClassifier:
         h, w = gray.shape
         evidence: list[str] = []
 
-        # 饱和色掩码（数据元素多为彩色；文字/轴为黑）
-        sat_mask = ((hsv[..., 1] > 60) & (hsv[..., 2] > 60)).astype(np.uint8)
+        # 饱和色掩码（数据元素多为彩色；文字/轴为黑）。
+        # 【M5】分位数门（与 bar_chart_parser 同口径）：固定 S>60 对位图低
+        # 饱和科研配色漏检柱色块（Jothi 实测柱像素 S 多在 40-60，色块面积
+        # 不足 → bar 证据丢失 → 误判 LINE）。背景 75 分位 + 25 余量，
+        # 边界 [35, 80]：白底合成图门=35（背景无 S∈(35,60) 像素，零回归）。
+        bg_s = float(np.percentile(hsv[..., 1], 75))
+        sat_gate = float(min(80.0, max(35.0, bg_s + 25.0)))
+        sat_mask = ((hsv[..., 1] > sat_gate) & (hsv[..., 2] > 60)).astype(np.uint8)
         dark_mask = (gray < 120).astype(np.uint8)
 
         # 矩形色块（bar 证据）：面积占比大的实心彩色块

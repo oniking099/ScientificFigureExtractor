@@ -113,7 +113,12 @@ class LineChartParser:
         if first_pass_markers:
             expected = float(np.median([m.bbox.width for _x, m in first_pass_markers]))
         merged = len(first_pass_markers)
-        marker_shapes = ("circle", "square", "triangle", "diamond", "cross", "star")
+        # 【M5】Unknown 形状保留（不消失）：白名单放行 unknown——未识别
+        # 形状以原始候选分进结果，panel note 留痕待人工核（score<0.33 门
+        # 与文本/图例过滤仍生效）；line-like 仍排除（线段非点）
+        marker_shapes = ("circle", "square", "triangle", "diamond", "cross",
+                         "star", "unknown")
+        n_unknown = 0
         for cx in centers:
             whole = self._detect_marker_at(
                 ctx, float(cx), max(stripe / 2 + 2.0, radius),
@@ -123,6 +128,8 @@ class LineChartParser:
                     continue
                 if marker.shape not in marker_shapes:
                     continue
+                if marker.shape == "unknown":
+                    n_unknown += 1
                 if legend_box is not None and legend_box.contains(marker.center):
                     continue
                 dup = any(
@@ -134,6 +141,9 @@ class LineChartParser:
         if len(first_pass_markers) > merged:
             result.notes.append(
                 f"条带兜底扫描补 {len(first_pass_markers) - merged} 点（数据点在刻度间）")
+        if n_unknown:
+            result.notes.append(
+                f"未识别形状候选 {n_unknown} 个已保留（附候选分），请人工核验")
 
         # 文本重叠过滤：OCR 识别出的字符（显著性星号、图例文字、游离标签）
         # 不是数据点——marker 中心落入任一 OCR 文本框则剔除
@@ -149,6 +159,21 @@ class LineChartParser:
             first_pass_markers = kept
 
         first_pass_markers.sort(key=lambda pair: pair[0])
+
+        # 【M5】纯折线几何跟踪：marker 全空（line_only 无 marker 图）时启用
+        # Hough 段链接跟踪——NODE（转折点）/SAMPLED（弧长采样）三级确定性
+        # 见 marker.reasons（"pure-line:NODE"/"pure-line:SAMPLED"），不冒充
+        if len(first_pass_markers) < 2:
+            from .line_trace import trace_pure_lines
+
+            traced = trace_pure_lines(ctx)
+            if traced:
+                n_node = sum(1 for _x, m in traced if "NODE" in m.reasons[0])
+                result.notes.append(
+                    f"纯折线几何跟踪 {len(traced)} 点（NODE {n_node} / "
+                    f"SAMPLED {len(traced) - n_node}）——SAMPLED 为沿线采样，"
+                    f"非数据节点，请人工核对")
+                first_pass_markers = traced
 
         # 系列归属
         markers = [m for _x, m in first_pass_markers]

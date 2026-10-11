@@ -1,11 +1,13 @@
 """PyInstaller 完整打包（Phase 16，第五十一节）。
 
 onedir 模式；产物 dist/ScientificFigureExtractor/ScientificFigureExtractor.exe
-用法：python scripts/build_exe.py
+用法：python scripts/build_exe.py               # 控制台版（开发调试，显示运行日志）
+      python scripts/build_exe.py --windowed    # 图形版（对外分发，app.main 入口自带流防护）
 """
 
 from __future__ import annotations
 
+import argparse
 import shutil
 import subprocess
 import sys
@@ -23,12 +25,17 @@ def os_pathsep() -> str:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="PyInstaller onedir 打包")
+    parser.add_argument("--windowed", action="store_true",
+                        help="对外分发版：无控制台窗口")
+    args = parser.parse_args()
+
     argv = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean",
         "--name", NAME,
         "--onedir",                     # 第五十一节：默认 onedir
-        "--console",                    # 显示运行日志（规格要求日志窗口保留）
+        "--windowed" if args.windowed else "--console",  # 分发版无日志窗（规格默认保留）
         "--paths", str(ROOT),
         "--distpath", str(ROOT / "dist"),
         "--workpath", str(ROOT / "build" / "app"),

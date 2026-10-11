@@ -441,20 +441,12 @@ class WorkbenchEngine:
                 return any(lx - 20 <= mx <= lx2 + 20 and ly - 20 <= my <= ly2 + 20
                            for (lx, ly, lx2, ly2) in legend_boxes)
             markers = [m for m in markers if not _in_legend(m)]
-        # 【位置先验】marker 必须贴近 X 刻度（≤8px）——数据点在刻度线上；
-        # 线间/拐点的碎片假点（A/B 实测"线条之间被取到"）被此保险丝拦截。
-        # X 组无有效刻度时跳过（不因轴缺失丢点），交给下游核验。
-        x_group = panel.group("x")
-        if x_group is not None and len(x_group.ticks) >= 2:
-            anchors = [t.pixel for t in x_group.ticks]
-            before_n = len(markers)
-            markers = [m for m in markers
-                       if min(abs(m.center.x - a) for a in anchors) <= 8.0]
-            if before_n != len(markers):
-                panel.warnings.append({
-                    "code": "MARKERS_OFF_TICK_FILTERED", "level": "INFO",
-                    "message": f"位置先验过滤：{before_n - len(markers)} 个不贴刻度"
-                               f"的候选被剔除（线间碎片/拐点假点）"})
+        # 【V3 C 类裁定·删】原"marker 贴 X 刻度 ≤8px 位置先验"已删除——
+        # 它只适用于数据点恰落刻度线的折线图，散点图/连续 X 轴图全灭
+        # （case_0124 实测 25/29 个散点被误剔，scatter 维度 point 长期 20%）。
+        # 假点防线回归：矢量判据已是 V1 严格版（碎片聚类已删），线间假点
+        # 源头不复存在；此先验属 V2 遗产，V3 审计列为 C 类立即删。
+        markers = markers
         if len(markers) < 2:
             return False
         # 【E1】矢量误差棒（断线横杠式在矢量层无断线）：茎签名提取 + 按 x
@@ -467,6 +459,13 @@ class WorkbenchEngine:
         except Exception:
             errorbars = []
         bar_map = attach_errorbars(markers, errorbars) if errorbars else {}
+        # 【M6】带状误差兜底：marker 未配到茎时，查该 x 处是否落在阴影带内
+        # （带上下边=误差上下界，颜色近带色的点才挂——防跨系列误挂）
+        try:
+            from ..markers.vector_errorbars import extract_pdf_bands
+            bands = extract_pdf_bands(page, target.transform, panel.bbox_analysis)
+        except Exception:
+            bands = []
         assignment = self._tracker.assign_series(markers, legend_styles or [])
         y_left_group = panel.group("y", "left") or panel.group("y")
         y_left_id = y_left_group.group_id if y_left_group else ""
@@ -490,6 +489,11 @@ class WorkbenchEngine:
                 data_point.error_pixel_upper, data_point.error_pixel_lower = \
                     errorbar_pixel_fields(bar)
                 data_point.extra["errorbar_source"] = "vector"
+            elif bands:
+                band_hit = _band_error_at(bands, marker.center.x, marker.color_bgr)
+                if band_hit is not None:
+                    data_point.error_pixel_upper, data_point.error_pixel_lower = band_hit
+                    data_point.extra["errorbar_source"] = "band"
             series.points.append(data_point)
         if not any(s.points for s in by_name.values()):
             return False
@@ -538,7 +542,8 @@ class WorkbenchEngine:
                     continue
                 points = [ControlPoint(pixel=float(pix), value=float(v),
                                        label=str(lbl),
-                                       model_hint="datetime" if kind == "month_index" else "",
+                                       model_hint="datetime" if kind == "month_index"
+                                       else "log10" if kind == "pow10" else "",
                                        source=SourceTier.HIGH_AUTO)
                           for pix, v, lbl, kind in ticks]
                 model, cands = fit_axis(points, role=role)
@@ -947,6 +952,23 @@ class WorkbenchEngine:
         # 解析策略：line 主链路最可靠（理论 X 锚定 ROI），先跑；无点时按
         # 分类器提示用 bar/scatter 兜底（分类器对彩色折线图可能误判散点）
         raw = self._line_parser.parse(ctx)
+        # 【M5】位图柱图会被 line 解析器抢点（柱顶色块被 CV marker 检测
+        # 检出 1-N 点，点数门槛骗过分发）——分类器强置信 BAR 且无折线证据
+        # （斜线段是数据折线独有；柱边/误差棒是竖线）时优先柱解析，柱失败
+        # 再回落 line 原有点（不丢数据）。点数多（≥30）时必非柱图，跳过省时。
+        if 0 < len(raw.points) < 30:
+            from ..classification.chart_classifier import ChartClassifier
+
+            verdict = ChartClassifier().classify(crop)
+            if verdict.chart_type == "bar" and verdict.confidence >= 0.7 \
+                    and not self._has_data_lines(crop):
+                bar_result = self._bar_to_series(ctx, panel)
+                if bar_result is not None and any(s.points for s in panel.series):
+                    if target is not None:
+                        target.chart_type = "bar"
+                    self._mark_significance(panel, target, panel_items)
+                    self._postprocess_points(panel)
+                    return True
         if len(raw.points) < 2:
             from ..classification.chart_classifier import ChartClassifier
 
@@ -980,6 +1002,27 @@ class WorkbenchEngine:
             self._postprocess_points(panel)
             return True
         return False
+
+    @staticmethod
+    def _has_data_lines(crop) -> bool:
+        """折线证据：区内存在足够长的斜线段（数据折线独有；柱边/误差棒/
+        图例框是横竖线）。防分类器把彩色折线图误判 BAR 后抢占分发。"""
+        import cv2 as _cv2
+        import numpy as _np
+
+        gray = _cv2.cvtColor(crop, _cv2.COLOR_BGR2GRAY)
+        edges = _cv2.Canny(gray, 50, 150)
+        h = gray.shape[0]
+        segs = _cv2.HoughLinesP(edges, 1, _np.pi / 180, threshold=30,
+                                minLineLength=max(20, int(0.12 * h)), maxLineGap=3)
+        if segs is None:
+            return False
+        diagonal = 0
+        for x1, y1, x2, y2 in segs[:, 0]:
+            dx, dy = abs(int(x2) - int(x1)), abs(int(y2) - int(y1))
+            if min(dx, dy) >= 3:  # 横竖线（dx 或 dy≈0）不算
+                diagonal += 1
+        return diagonal >= 2
 
     def _mark_significance(self, panel: Panel, target, panel_items) -> None:
         """【E1】显著性三层识别（矢量字形签名在 extract_pdf_markers 已天然
@@ -1624,7 +1667,11 @@ class WorkbenchEngine:
         ]
         if len(group.ticks) < 2:
             return None
-        self.recalc.refit_axis_group(group)
+        # 【log 轴】10^n 连读归一序列（kind=pow10）→ 强制 log10 拟合：
+        # 两控制点下 log 与 linear 数学打平，linear 误判会让对数轴上的
+        # GT 数据换算全错（refit 的 force_type 机制现成）
+        has_pow10 = sum(1 for t in group.ticks if t.kind == "pow10") >= 2
+        self.recalc.refit_axis_group(group, force_type="log10" if has_pow10 else None)
         return group
 
     def re_extract(self, target) -> str:
@@ -1894,6 +1941,23 @@ def _infer_month_letters(ticks):
         else:
             rebuilt.append(t)
     return rebuilt
+
+
+def _band_error_at(bands, x: float, marker_color_bgr) -> tuple[float, float] | None:
+    """【M6】x 处的带状误差边界；marker 色与带色相近才挂（防跨系列误挂）。
+
+    带色为 RGB（0-1）、marker 色为 BGR（0-255）——统一到 0-1 比较。
+    """
+    mr, mg, mb = marker_color_bgr[2] / 255.0, marker_color_bgr[1] / 255.0, marker_color_bgr[0] / 255.0
+    for band in bands:
+        r, g, b = band.color_rgb
+        dist = abs(mr - r) + abs(mg - g) + abs(mb - b)
+        if dist > 0.9:  # 不同色系（黑 marker 距彩色带也远）不挂
+            continue
+        got = band.y_at(x)
+        if got is not None:
+            return got
+    return None
 
 
 def _nearest_tick_row(tick_items, axis_y: float):

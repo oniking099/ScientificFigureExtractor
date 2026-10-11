@@ -55,9 +55,14 @@ class BarChartParser:
         y1, y2 = int(max(0, plot.y1)), int(min(image.shape[0], plot.y2))
         x1, x2 = int(max(0, plot.x1)), int(min(image.shape[1], plot.x2))
         s_plot = hsv[y1:y2, x1:x2, 1]
-        # 【回滚】自适应饱和门二分定位为合成图破坏源（双峰谷不稳），
-        # 保留固定 50；低饱和位图柱待分位数方案（M5 续）
-        s_gate = 50.0
+        # 【M5 续·分位数方案】固定 S>50 对位图低饱和科研配色漏柱（Jothi
+        # 实测真柱 S≈40-70 全筛不到，S>50 的域全是图例色块）。改"背景 75
+        # 分位 + 25 余量"，边界 [35, 80]：白底合成图背景 S≈0 → 门=35，与
+        # 固定 50 检出域相同（背景无 S∈(35,50) 像素带，零回归风险）；浅彩
+        # 背景自动抬高防灰噪。上次双峰谷方案因谷值不稳回滚，本方案不找
+        # 谷、纯分位数，行为单调可预期。
+        bg_s = float(np.percentile(s_plot, 75)) if s_plot.size else 0.0
+        s_gate = float(min(80.0, max(35.0, bg_s + 25.0)))
         # 柱体 = 饱和色实心块（文字/轴为黑，网格为浅灰）。
         # 分桶策略：不同系列颜色不同——按色相分桶后各自取连通域，
         # 相邻不同色柱不会被连通（禁止用全局闭运算，会把成组柱桥接成块）。
@@ -95,6 +100,10 @@ class BarChartParser:
                     continue
                 if bh < 8:  # 图例色条等扁平元素（高 <8px）不是柱
                     continue
+                if bh < bw and bw < 0.06 * plot.width:
+                    # 小扁/方块 = 折线图 marker（分位数门放行后混入），
+                    # 不是柱；真柱高瘦或宽大（背景带另有 0.9w 门）
+                    continue
                 if bw > 0.9 * plot.width:  # 背景色带/边框
                     continue
                 if dark and bh < 0.15 * plot.height:  # 暗通道噪声多：要求柱体有一定高度
@@ -119,17 +128,32 @@ class BarChartParser:
         if dark_region.any():
             _scan_mask(dark_region, dark=True)
 
-        # 基线锚定过滤（【三件套③】容差自适应）：真柱底部贴 x 轴基线
-        # （plot.y2 或其上 0-12% 带内——位图渲染/边框缺失时柱底与 plot 底
-        # 有偏差），或叠在已确认柱之上（stack 链）；图例色块悬空 → 排除
+        # 基线锚定（【M5 续·自锚定】）：真柱底部贴 x 轴基线；位图渲染下
+        # 柱底参差（抗锯齿/误差帽遮挡实测散布可达数十 px）且 plot_bbox
+        # 不可靠——柱底 y 密集簇（含 plot.y2 先验）即基线带，贴带者保留；
+        # 图例色块悬空（远离任何密集底边）→ 排除；stack 链照旧。
         anchor_tol = max(12.0, 0.06 * plot.height)
+        bottoms_sorted = np.sort([b.bottom_y for b in bars])
+        band_low, band_high = float(plot.y2) - anchor_tol, float(plot.y2) + 6
+        if len(bottoms_sorted) >= 3:
+            best_win, best_cnt = None, 0
+            for start in bottoms_sorted:
+                win = bottoms_sorted[(bottoms_sorted >= start)
+                                     & (bottoms_sorted <= start + 2 * anchor_tol)]
+                if len(win) > best_cnt:
+                    best_cnt, best_win = len(win), win
+            # 多数派密集簇才可信（防 stack 悬空上段/图例块劫持基线）；
+            # 锚定带 = 簇实测范围 ±6px（位图柱底散布可跨整个 2*tol 窗）
+            if best_win is not None and best_cnt >= max(3, int(0.6 * len(bottoms_sorted))):
+                band_low = float(best_win[0]) - 6
+                band_high = float(best_win[-1]) + 6
         anchored: list[BarBlock] = []
         pending = sorted(bars, key=lambda b: -b.bottom_y)  # 自下而上
         changed = True
         while pending and changed:
             changed = False
             for bar in list(pending):
-                if plot.y2 - anchor_tol <= bar.bottom_y <= plot.y2 + 6:
+                if band_low <= bar.bottom_y <= band_high:
                     anchored.append(bar)
                     pending.remove(bar)
                     changed = True

@@ -29,9 +29,9 @@ from app.workbench.engine import WorkbenchEngine             # noqa: E402
 from app.gui.workbench_window import _ocr_provider_factory   # noqa: E402
 from app.workbench.recalc import axis_model_of               # noqa: E402
 
-ALONSO = r"G:\project\ACP\数据汇总20250606\2025-1 Alonso et al.2014\2025-1 Alonso et al.2014.pdf"
-CHAUDHARY = r"G:\project\ACP\数据汇总20250606\2025-7 Chaudhary et al.2013\2025-7 Chaudhary et al.2013.pdf"
-LYU = r"G:\project\ACP\数据汇总20250606\20250507-2 Lyu Y et al.2024\20250507-2 Lyu Y et al.2024.pdf"
+ALONSO = r"D:\project\ACP\数据汇总20250606\2025-1 Alonso et al.2014\2025-1 Alonso et al.2014.pdf"
+CHAUDHARY = r"D:\project\ACP\数据汇总20250606\2025-7 Chaudhary et al.2013\2025-7 Chaudhary et al.2013.pdf"
+LYU = r"D:\project\ACP\数据汇总20250606\20250507-2 Lyu Y et al.2024\20250507-2 Lyu Y et al.2024.pdf"
 
 
 def make_engine():

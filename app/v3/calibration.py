@@ -86,7 +86,12 @@ def fit_axis(points: list[ControlPoint], role: str = "y") -> tuple[Optional[obje
     # 数值轴上 timestamp 变换与 linear 数学等价，并列 1.0 会永远打平；
     # 且声明 hint 时 linear 不再参与（用户已声明时间轴语义）
     dt_hint = any(p.model_hint == "datetime" for p in points)
+    # 【log 轴】10^n 连读归一序列声明 log10 语义——两控制点下 log 与
+    # linear 数学等价永远打平（log(10)=1、log(1)=0 亦完美线性），无 hint
+    # 时 linear 抢分、GT 对数数据换算全错；声明后 linear/ln 不参与
+    log_hint = any(p.model_hint == "log10" for p in points)
     for name in (("datetime",) if dt_hint else
+                 ("log10",) if log_hint else
                  ("linear", "log10", "ln", "datetime")):
         if name == "datetime" and not dt_hint:
             continue

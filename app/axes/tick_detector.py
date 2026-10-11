@@ -106,6 +106,42 @@ def items_to_ticks(items: list, *, axis: str) -> list[Tick]:
                      value=float("nan"), kind="category",
                      confidence=getattr(item, "confidence", 0.9) * 0.8, bbox=item.bbox)
             )
+    return _normalize_pow10_run(ticks)
+
+
+def _normalize_pow10_run(ticks: list[Tick]) -> list[Tick]:
+    """【轴通用】mathtext 上标连读归一：log 轴刻度 10¹/10² 在 PDF 文本层
+    读成 '101'/'102'（上标粘字）——被当普通数字 linear 拟合后值域全错。
+
+    判据（序列级，≥2 词）：文本匹配 ^10[0-9]{1,2}$ 且尾数为连续序列（递增
+    或递减——Y 轴 pixel 向下=值向下，10⁰ 在 10¹ 下方），像素近等距。转换
+    10^n 并降置信留人工复核；真数值序列 101,102,103 作刻度极罕见（正常
+    轴不会以 1 为步长标 100+），风险接受。
+    """
+    import re as _re
+
+    pat = _re.compile(r"^10([0-9]{1,2})$")
+    idxs = [i for i, t in enumerate(ticks)
+            if t.kind == "numeric" and pat.match(t.text.strip())]
+    if len(idxs) < 2:
+        return ticks
+    seq = [ticks[i] for i in idxs]
+    order = sorted(seq, key=lambda t: t.pixel)
+    exps = [int(pat.match(t.text.strip()).group(1)) for t in order]
+    up = list(range(exps[0], exps[0] + len(exps)))
+    down = list(range(exps[0], exps[-1] - 1, -1))  # stop 独占：到 exps[-1] 含
+    if exps != up and exps != down:
+        return ticks  # 尾数不连续（如 101,105,110）→ 真数值序列，不转
+    pixels = [t.pixel for t in order]
+    gaps = [b - a for a, b in zip(pixels, pixels[1:])]
+    if min(gaps, default=0) < 4 or (max(gaps) - min(gaps)) > max(3.0, 0.25 * min(gaps)):
+        return ticks  # 像素非等距（非同一 log 轴刻度行）
+    for t, e in zip(order, exps):
+        t.value = float(10 ** e)
+        t.raw_text = f"10^{e}"
+        t.text = f"10^{e}"
+        t.kind = "pow10"
+        t.confidence = min(t.confidence, 0.85)
     return ticks
 
 

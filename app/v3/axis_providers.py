@@ -87,7 +87,7 @@ def ocr_axis_labels(panel_items, axis: str, plot_bbox=None):
         for it, v in row:
             _, kind = _parse_label_value((it.text or "").strip())
             out.append(((it.bbox.x1 + it.bbox.x2) / 2, v, (it.text or "").strip(), kind))
-        return out
+        return _normalize_pow10_tuples(out)
     # Y 标签：竖排成列——按 x2（右缘）一维聚类，取词数最多的列
     xs = np.array([it.bbox.x2 for it, _ in nums], dtype=float)
     tol = 1.6 * (float(np.median([it.bbox.width for it, _ in nums])) or 20.0) + 6.0
@@ -99,7 +99,34 @@ def ocr_axis_labels(panel_items, axis: str, plot_bbox=None):
     for it, v in col:
         _, kind = _parse_label_value((it.text or "").strip())
         out.append(((it.bbox.y1 + it.bbox.y2) / 2, v, (it.text or "").strip(), kind))
-    return out
+    return _normalize_pow10_tuples(out)
+
+
+def _normalize_pow10_tuples(ticks):
+    """【轴通用】mathtext 上标连读归一（与 tick_detector._normalize_pow10_run
+    同口径的 v3 链版本）：log 轴刻度 10⁰/10¹ 在文本层粘连成 '100'/'101'——
+    ≥2 词、尾数连续（增或减）、像素等距 → 值转 10^n（'100'→1、'101'→10）。
+    """
+    import re as _re
+
+    pat = _re.compile(r"^10([0-9]{1,2})$")
+    hits = [(i, int(pat.match(t[2]).group(1))) for i, t in enumerate(ticks)
+            if pat.match(t[2])]
+    if len(hits) < 2:
+        return ticks
+    order = sorted(hits, key=lambda h: ticks[h[0]][0])
+    exps = [e for _i, e in order]
+    up = list(range(exps[0], exps[0] + len(exps)))
+    down = list(range(exps[0], exps[-1] - 1, -1))  # stop 独占：到 exps[-1] 含
+    if exps != up and exps != down:
+        return ticks
+    pix = [ticks[i][0] for i, _e in order]
+    gaps = [b - a for a, b in zip(pix, pix[1:])]
+    if min(gaps, default=0) < 4 or (max(gaps) - min(gaps)) > max(3.0, 0.25 * min(gaps)):
+        return ticks
+    return [t if i not in {j for j, _e in hits}
+            else (t[0], float(10 ** dict(hits)[i]), f"10^{dict(hits)[i]}", "pow10")
+            for i, t in enumerate(ticks)]
 
 
 @provider("numeric_sequence")

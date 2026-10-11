@@ -15,3 +15,9 @@ config/user.yaml
 # V3 测试产物（大日志）
 v3test/radar_*.txt
 v3test/**/radar_*.txt
+
+# 在线安装器（2026-10-11）：密钥与产物绝不入库
+config/release_token.txt
+launcher/_installer_secret.py
+SFE安装器.exe
+

@@ -53,7 +53,7 @@ def export_json(records: list[DataRecord], tables: list[dict], path: Path,
 def export_csv(records: list[DataRecord], path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = [_record_row(r) for r in records]
-    with open(path, "w", newline="", encoding="utf-8-sig") as fh:
+    with path.open("w", newline="", encoding="utf-8-sig") as fh:
         writer = csv.DictWriter(fh, fieldnames=RECORD_COLUMNS)
         writer.writeheader()
         writer.writerows(rows)
