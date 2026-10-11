@@ -86,7 +86,16 @@ scripts/                    # 探针/合成生成器/雷达/构建
 v3test/tier1/               # 519 合成例+GT+雷达基线
 ```
 
-## 九、git 注意
+## 九、完整记忆恢复（agent-memory/）
+
+`agent-memory/` 目录 = 原开发机 ZCode 的持久记忆快照（7 个文件：项目全史
+`scientific-figure-extractor-project.md` + 用户偏好/纪律 5 篇 + 索引 MEMORY.md）。
+
+**新机恢复步骤**：把 `agent-memory/` 里全部 `.md` 拷入 ZCode 记忆目录——
+`C:\Users\<用户名>\.zcode\cli\memories\projects\<本项目新id>\memory\`
+（新会话首次打开本项目后该目录自动创建），历史上下文即完整恢复。
+
+## 十、git 注意
 
 - 本仓库推送需代理：`git config http.proxy http://127.0.0.1:12000`（原开发机）；
   新机器按其网络环境配置
