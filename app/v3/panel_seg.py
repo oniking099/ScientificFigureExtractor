@@ -217,85 +217,103 @@ def segment_panels(image: np.ndarray, region: BBox, panel_items=None) -> Optiona
     hlines = _cluster_positions(_long_lines_axis(image, 1, 0.25), 0.02, h)
     prof_y = _ink_profile(image, 1)
     vy = _find_valleys(prof_y)
-    row_bounds = [0.0]
-    # 横线作为行界（连体子图的分隔证据），密度谷补充
-    cuts_y = sorted(set([int(v) for v in hlines if 0.15 * h < v < 0.85 * h]
-                        + [int(v) for v in vy if 0.15 * h < v < 0.85 * h]
-                        + [int(v) for v in (label_rows or [])]))
-    # 相邻切点过近合并（<10% 高）
-    merged_y: list[int] = []
-    for c in cuts_y:
-        if not merged_y or c - merged_y[-1] > 0.10 * h:
-            merged_y.append(c)
-    row_bounds += merged_y + [float(h)]
-    rows = [(row_bounds[i], row_bounds[i + 1])
-            for i in range(len(row_bounds) - 1)
-            if (row_bounds[i + 1] - row_bounds[i]) >= 0.15 * h]
-    if len(rows) <= 1:
-        rows = [(0.0, float(h))]
-    log.append(f"行切分：{len(rows)} 行（横线证据 {len(hlines)}、密度谷 {len(vy)}）")
-
-    # 【轴重复校验·行】逐行验证：该行底部须自带刻度标签带；多行中校验
-    # 失败的行=假切点（子图内部密度谷）→ 与相邻行合并回大区（或全体失败
-    # → 单行回退）
-    if len(rows) > 1:
-        def _row_ticks(a, b):
-            t0 = b - 0.18 * (b - a)
-            t1 = b + 0.06 * h          # 行界稍下（共享 X 标在下一行顶部）
-            return sum(1 for it in (panel_items or [])
-                       if t0 <= (it.bbox.y1 + it.bbox.y2) / 2 <= t1
-                       and _label_like(it.text)) >= 3
-        ok_rows = [(a, b) for (a, b) in rows if _row_ticks(a, b)]
-        if not ok_rows:
+    if label_rows:
+        # 【M4-2 直通】标签网格=最强证据（连续字母完整性已验证）：切线
+        # 直接用标签行列切线——轴重复校验与共享轴网格冲突（sharex 下中
+        # 间行底部无刻度、sharey 下非左列无刻度，校验会把正确切分全部
+        # 合并回退——r3x3 全灭根因），故标签成立时不做校验/不掺密度谷
+        row_bounds = [0.0] + sorted(int(v) for v in label_rows) + [float(h)]
+        rows = [(row_bounds[i], row_bounds[i + 1])
+                for i in range(len(row_bounds) - 1)
+                if (row_bounds[i + 1] - row_bounds[i]) >= 0.15 * h]
+        log.append(f"行切分（标签直通）：{len(rows)} 行")
+    else:
+        row_bounds = [0.0]
+        # 横线作为行界（连体子图的分隔证据），密度谷补充
+        cuts_y = sorted(set([int(v) for v in hlines if 0.15 * h < v < 0.85 * h]
+                            + [int(v) for v in vy if 0.15 * h < v < 0.85 * h]))
+        # 相邻切点过近合并（<10% 高）
+        merged_y: list[int] = []
+        for c in cuts_y:
+            if not merged_y or c - merged_y[-1] > 0.10 * h:
+                merged_y.append(c)
+        row_bounds += merged_y + [float(h)]
+        rows = [(row_bounds[i], row_bounds[i + 1])
+                for i in range(len(row_bounds) - 1)
+                if (row_bounds[i + 1] - row_bounds[i]) >= 0.15 * h]
+        if len(rows) <= 1:
             rows = [(0.0, float(h))]
-        elif len(ok_rows) < len(rows):
-            # 重建边界：通过的行保留，失败区间并入邻近（简单法：按通过行
-            # 的边界重排——首行向上扩、末行向下扩、中间失败区间对半分）
-            rows = ok_rows
-            rows[0] = (0.0, rows[0][1])
-            rows[-1] = (rows[-1][0], float(h))
-            for i in range(1, len(rows)):
-                rows[i] = (rows[i - 1][1], rows[i][1])
-        log.append(f"行校验：{len(ok_rows)}/{len(rows)} 行带刻度证据")
+        log.append(f"行切分：{len(rows)} 行（横线证据 {len(hlines)}、密度谷 {len(vy)}）")
+
+        # 【轴重复校验·行】逐行验证：该行底部须自带刻度标签带；多行中校验
+        # 失败的行=假切点（子图内部密度谷）→ 与相邻行合并回大区（或全体失败
+        # → 单行回退）
+        if len(rows) > 1:
+            def _row_ticks(a, b):
+                t0 = b - 0.18 * (b - a)
+                t1 = b + 0.06 * h          # 行界稍下（共享 X 标在下一行顶部）
+                return sum(1 for it in (panel_items or [])
+                           if t0 <= (it.bbox.y1 + it.bbox.y2) / 2 <= t1
+                           and _label_like(it.text)) >= 3
+            ok_rows = [(a, b) for (a, b) in rows if _row_ticks(a, b)]
+            if not ok_rows:
+                rows = [(0.0, float(h))]
+            elif len(ok_rows) < len(rows):
+                # 重建边界：通过的行保留，失败区间并入邻近（简单法：按通过行
+                # 的边界重排——首行向上扩、末行向下扩、中间失败区间对半分）
+                rows = ok_rows
+                rows[0] = (0.0, rows[0][1])
+                rows[-1] = (rows[-1][0], float(h))
+                for i in range(1, len(rows)):
+                    rows[i] = (rows[i - 1][1], rows[i][1])
+            log.append(f"行校验：{len(ok_rows)}/{len(rows)} 行带刻度证据")
 
     # ---- 列切分（逐行内部）
     regions: list[BBox] = []
     for (ry1, ry2) in rows:
         band = image[int(ry1):int(ry2), :]
-        vlines = _cluster_positions(_long_lines_axis(band, 0, 0.25), 0.02, w)
-        prof_x = _ink_profile(band, 0)
-        vx = _find_valleys(prof_x)
-        cuts_x = sorted(set([int(v) for v in vlines if 0.15 * w < v < 0.85 * w]
-                            + [int(v) for v in vx if 0.15 * w < v < 0.85 * w]
-                            + [int(v) for v in (label_cols or [])]))
-        merged_x: list[int] = []
-        for c in cuts_x:
-            if not merged_x or c - merged_x[-1] > 0.10 * w:
-                merged_x.append(c)
-        col_bounds = [0.0] + merged_x + [float(w)]
-        cols = [(col_bounds[i], col_bounds[i + 1])
-                for i in range(len(col_bounds) - 1)
-                if (col_bounds[i + 1] - col_bounds[i]) >= 0.15 * w]
-        if len(cols) <= 1:
-            cols = [(0.0, float(w))]
-        # 【轴重复校验·列】每列左侧须自带刻度标签列；失败列与邻列合并
-        if len(cols) > 1:
-            def _col_ticks(a, b):
-                t0 = a - 0.10 * w       # 列界稍左（共享 Y 标在左邻列右缘）
-                t1 = a + 0.15 * (b - a)
-                return sum(1 for it in (panel_items or [])
-                           if ry1 - 6 <= it.bbox.center.y <= ry2 + 6
-                           and t0 <= it.bbox.x2 <= t1
-                           and _label_like(it.text)) >= 3
-            ok_cols = [c for c in cols if _col_ticks(c[0], c[1])]
-            if not ok_cols:
+        if label_cols:
+            # 【M4-2 直通】同行切分：标签列切线直通（列校验与 sharey 冲突）
+            col_bounds = [0.0] + sorted(int(v) for v in label_cols) + [float(w)]
+            cols = [(col_bounds[i], col_bounds[i + 1])
+                    for i in range(len(col_bounds) - 1)
+                    if (col_bounds[i + 1] - col_bounds[i]) >= 0.15 * w]
+            if len(cols) <= 1:
                 cols = [(0.0, float(w))]
-            elif len(ok_cols) < len(cols):
-                cols = ok_cols
-                cols[0] = (0.0, cols[0][1])
-                cols[-1] = (cols[-1][0], float(w))
-                for i in range(1, len(cols)):
-                    cols[i] = (cols[i - 1][1], cols[i][1])
+        else:
+            vlines = _cluster_positions(_long_lines_axis(band, 0, 0.25), 0.02, w)
+            prof_x = _ink_profile(band, 0)
+            vx = _find_valleys(prof_x)
+            cuts_x = sorted(set([int(v) for v in vlines if 0.15 * w < v < 0.85 * w]
+                                + [int(v) for v in vx if 0.15 * w < v < 0.85 * w]))
+            merged_x: list[int] = []
+            for c in cuts_x:
+                if not merged_x or c - merged_x[-1] > 0.10 * w:
+                    merged_x.append(c)
+            col_bounds = [0.0] + merged_x + [float(w)]
+            cols = [(col_bounds[i], col_bounds[i + 1])
+                    for i in range(len(col_bounds) - 1)
+                    if (col_bounds[i + 1] - col_bounds[i]) >= 0.15 * w]
+            if len(cols) <= 1:
+                cols = [(0.0, float(w))]
+            # 【轴重复校验·列】每列左侧须自带刻度标签列；失败列与邻列合并
+            if len(cols) > 1:
+                def _col_ticks(a, b):
+                    t0 = a - 0.10 * w       # 列界稍左（共享 Y 标在左邻列右缘）
+                    t1 = a + 0.15 * (b - a)
+                    return sum(1 for it in (panel_items or [])
+                               if ry1 - 6 <= it.bbox.center.y <= ry2 + 6
+                               and t0 <= it.bbox.x2 <= t1
+                               and _label_like(it.text)) >= 3
+                ok_cols = [c for c in cols if _col_ticks(c[0], c[1])]
+                if not ok_cols:
+                    cols = [(0.0, float(w))]
+                elif len(ok_cols) < len(cols):
+                    cols = ok_cols
+                    cols[0] = (0.0, cols[0][1])
+                    cols[-1] = (cols[-1][0], float(w))
+                    for i in range(1, len(cols)):
+                        cols[i] = (cols[i - 1][1], cols[i][1])
         for (cx1, cx2) in cols:
             regions.append(BBox(region.x1 + cx1, region.y1 + ry1,
                                 region.x1 + cx2, region.y1 + ry2))

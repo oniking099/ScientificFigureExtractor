@@ -220,9 +220,21 @@ def collect_user_columns(project) -> dict:
         metrics = [{"name": "value", "unit": "", "axis": ""}]
 
     header = ["n(leaves)"] + list(factor_names) + [x_name]
+    # 【M7】误差列名不冒充：点的 error_type 有明确 SD/SE 语义才用 -sd，
+    # 缺失/Unknown/混合 → 中性 -error（判不出就不猜，用户可在预览改名）
+    etypes = set()
+    for target in targets:
+        for panel in target.panels:
+            for s in panel.series:
+                for pt in s.points:
+                    if pt.error is not None or pt.error_upper is not None or pt.error_lower is not None:
+                        et = str(pt.extra.get("error_type", "") or "").strip()
+                        if et:
+                            etypes.add(et.upper())
+    error_suffix = "-sd" if etypes and etypes <= {"SD", "SE", "STDEV", "STANDARD DEVIATION"} else "-error"
     for metric in metrics:
-        unit = f" ({metric.get('unit')})" if metric.get("unit") else ""
-        header += [f"{metric.get('name')}{unit}", f"{metric.get('name')}-sd"]
+        unit = f" ({metric.get('unit')})" if metric.get('unit') else ""
+        header += [f"{metric.get('name')}{unit}", f"{metric.get('name')}{error_suffix}"]
     return {"a1": a1, "header": header, "factor_names": factor_names,
             "factor_levels": {k: sorted(v) for k, v in factor_levels.items()},
             "metrics": metrics, "x_name": x_name}

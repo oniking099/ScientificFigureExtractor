@@ -85,6 +85,7 @@ class ExtractionTarget:
     table_cells: list[dict] = field(default_factory=list)   # 【T1】表格单元格矩阵（批次 7）
     table_header_rows: int = 1             # 【T2】表头行数
     chart_type: str = "unknown"
+    no_split: bool = False                 # 【M4】两级框选禁止条款：用户声明"这是子图"——跳过再切分
     created_at: float = field(default_factory=time.time)
 
     def to_dict(self) -> dict:
@@ -105,6 +106,7 @@ class ExtractionTarget:
             "figure_schema": self.figure_schema.to_dict() if self.figure_schema else None,
             "table_cells": self.table_cells,
             "table_header_rows": self.table_header_rows,
+            "no_split": self.no_split,
             "created_at": self.created_at,
         }
 
@@ -131,6 +133,7 @@ class ExtractionTarget:
             figure_no=data.get("figure_no", ""),
             table_cells=data.get("table_cells", []),
             table_header_rows=data.get("table_header_rows", 1),
+            no_split=bool(data.get("no_split", False)),
             created_at=data.get("created_at", time.time()),
         )
         target.panels = [Panel.from_dict(p) for p in data.get("panels", [])]

@@ -140,10 +140,23 @@ class WorkbenchEngine:
         items = _items_to_text(ocr_result)
         axis_detection = self._axis_detector.detect(image, items, BBox(0, 0, image.shape[1], image.shape[0]))
         if axis_detection.x_axis_y is None:
-            target.panels = [Panel(label="main", bbox_analysis=(0, 0, image.shape[1], image.shape[0]))]
-            target.panels[0].warnings.append({"code": "AXIS_NOT_FOUND", "level": "WARNING",
-                                              "message": "未检测到坐标轴（可人工框选更精确区域重试）"})
-            return target
+            # 【M4-2】多子图整图框选时轴检测常失败（共享轴只在底行/左列，
+            # 整图无通长 X 轴线）——此前直接单 panel 早退，r3x3 档全灭的
+            # 真根因。panel 标签网格证据（(a)(b)(c)…）存在时继续走切分
+            # 流程（切出的子图各自局部建轴），无标签才维持早退。
+            try:
+                from ..v3.panel_seg import _panel_label_grid
+                pitems_probe = self._pdf_text_items(
+                    target, 0, 0, image.shape[1], image.shape[0])
+                has_label_grid = bool(
+                    _panel_label_grid(pitems_probe or [], image.shape[1], image.shape[0]))
+            except Exception:
+                has_label_grid = False
+            if not has_label_grid:
+                target.panels = [Panel(label="main", bbox_analysis=(0, 0, image.shape[1], image.shape[0]))]
+                target.panels[0].warnings.append({"code": "AXIS_NOT_FOUND", "level": "WARNING",
+                                                  "message": "未检测到坐标轴（可人工框选更精确区域重试）"})
+                return target
 
         # Panel：先尝试子图切割；单图则整幅为一个 panel
         from ..charts.multipanel_parser import detect_panel_labels, split_panels_by_whitespace
@@ -158,7 +171,10 @@ class WorkbenchEngine:
         # 【P4 修复】矢量柱状图禁用空白谷与脊线切分——柱群间隙会被空白谷
         # 误切、柱边/单图全框线会干扰脊线判据（实测均切碎），柱图以整框
         # 单 panel 直通（单子图框选即得 X 类别+柱顶值；多子图逐个框选）
-        bar_layout = self._count_vector_bars(target) >= 8
+        # 【M4 两级框选禁止条款】用户声明"这是子图"（no_split）——跳过
+        # 空白/网格/标签/脊线全部切分，整框单 panel 直通（禁止对已声明
+        # 子图的框选再做 Panel Detection）
+        bar_layout = self._count_vector_bars(target) >= 8 or getattr(target, "no_split", False)
         if bar_layout:
             sub_regions = [region_full]
             grid_used = True   # 跳过下方 grid 与列切分
@@ -459,6 +475,17 @@ class WorkbenchEngine:
         except Exception:
             errorbars = []
         bar_map = attach_errorbars(markers, errorbars) if errorbars else {}
+        # 【M6】横误差（X 方向）：水平茎提取+marker 锚定——像素留痕在
+        # extra（字段/导出联动归 M7 表头语义阶段统一定）
+        try:
+            from ..markers.vector_errorbars import (attach_horizontal_errorbars,
+                                                    extract_horizontal_stems)
+            hstems = extract_horizontal_stems(
+                page.get_drawings() if page is not None else [],
+                target.transform, panel.bbox_analysis)
+            hbar_map = attach_horizontal_errorbars(markers, hstems) if hstems else {}
+        except Exception:
+            hbar_map = {}
         # 【M6】带状误差兜底：marker 未配到茎时，查该 x 处是否落在阴影带内
         # （带上下边=误差上下界，颜色近带色的点才挂——防跨系列误挂）
         try:
@@ -494,6 +521,10 @@ class WorkbenchEngine:
                 if band_hit is not None:
                     data_point.error_pixel_upper, data_point.error_pixel_lower = band_hit
                     data_point.extra["errorbar_source"] = "band"
+            if index in hbar_map:
+                left_x, right_x = hbar_map[index]
+                data_point.extra["error_x_pixels"] = [left_x, right_x]
+                data_point.extra["errorbar_x_source"] = "vector-horizontal"
             series.points.append(data_point)
         if not any(s.points for s in by_name.values()):
             return False

@@ -140,6 +140,71 @@ def _errorbars_from_polyline_segments(drawings, transform: CropTransform,
     return out
 
 
+def attach_horizontal_errorbars(markers, stems, *, y_tol_pt: float = 2.0) -> dict[int, tuple[float, float]]:
+    """【M6】横误差（X 方向误差）：折线 path 内水平段（|Δy|<0.5pt、宽
+    2.5-80pt）紧贴 marker 左右两侧聚合——左段最远左端=error_x_left、右段
+    最远右端=error_x_right（analysis px）。与竖直版同"marker 锚定"哲学；
+    返回 marker 下标 → (left_x, right_x)。
+
+    stems: [(x_center, y_center, left_x, right_x)]（extract_horizontal_stems 产出）。
+    """
+    assignment: dict[int, tuple[float, float]] = {}
+    scale_hint = 4.0
+    for index, marker in enumerate(markers):
+        y_win = y_tol_pt * scale_hint
+        near = [s for s in stems if abs(s[1] - marker.center.y) <= y_win]
+        if not near:
+            continue
+        touch = marker.bbox.width + 4.0
+        lefts = [s for s in near if s[3] <= marker.center.x
+                 and abs(s[3] - marker.center.x) <= touch]
+        rights = [s for s in near if s[2] >= marker.center.x
+                  and abs(s[2] - marker.center.x) <= touch]
+        if not lefts and not rights:
+            continue
+        left_x = min([s[2] for s in lefts] + [marker.center.x]) if lefts else marker.center.x
+        right_x = max([s[3] for s in rights] + [marker.center.x]) if rights else marker.center.x
+        if right_x - left_x < 2.0:
+            continue
+        assignment[index] = (left_x, right_x)
+    return assignment
+
+
+def extract_horizontal_stems(drawings, transform: CropTransform,
+                             panel_px: Optional[tuple]) -> list[tuple[float, float, float, float]]:
+    """【M6】横误差茎：多段 path 内的水平线段（|Δy|<0.5pt、宽 2.5-80pt）。
+
+    返回 [(x_center, y_center, left_x, right_x)]（analysis px）。
+    横杠显著性分隔线（ns 组间横线）宽常 >8pt 且远离 marker——attach 的
+    紧贴门会排除（不与 marker 左右相邻的不挂）。
+    """
+    clip = transform.clip_pt or transform.bbox_pt
+    scale = transform.scale
+    out: list[tuple[float, float, float, float]] = []
+    for d in drawings:
+        items = d.get("items") or []
+        if not any(it[0] == "l" for it in items):
+            continue
+        for it in items:
+            if it[0] != "l":
+                continue
+            p1, p2 = it[1], it[2]
+            dx_pt, dy_pt = abs(p1.x - p2.x), abs(p1.y - p2.y)
+            if dy_pt > 0.5 or dx_pt < 2.5 or dx_pt > 80:
+                continue
+            y_c = (p1.y + p2.y) / 2
+            left_x = (min(p1.x, p2.x) - clip[0]) * scale
+            right_x = (max(p1.x, p2.x) - clip[0]) * scale
+            py = (y_c - clip[1]) * scale
+            cx = (left_x + right_x) / 2
+            if panel_px is not None and not (
+                    panel_px[0] - 4 <= cx <= panel_px[2] + 4
+                    and panel_px[1] - 4 <= py <= panel_px[3] + 4):
+                continue
+            out.append((cx, py, left_x, right_x))
+    return out
+
+
 def _cap_at(drawings, x_pt: float, y_pt: float, clip, scale) -> bool:
     """茎端附近的宽扁矩形帽（2-6pt 宽 × ≤1.5pt 高，|dy|<2pt）。"""
     for d in drawings:

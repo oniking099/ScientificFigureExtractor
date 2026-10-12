@@ -188,9 +188,15 @@ class DocumentPage(QWidget):
         kind = _ask_target_kind(self, bbox_pt)
         if kind is None:
             return  # 用户取消，不创建目标
+        no_split = kind == "chart_sub"
+        if no_split:
+            kind = "chart"
         target = self._engine.create_manual_target(
             self._page_no, bbox_pt, kind=kind,
         )
+        if no_split:
+            target.no_split = True
+            self.hint.setText("已按「子图」创建目标——跳过再切分，直接进入该子图分析…")
         self.btn_select.setChecked(False)
         self.manual_selected.emit(self._page_no, bbox_pt)
         self.target_created.emit(target)
@@ -223,12 +229,19 @@ def _ask_target_kind(parent, bbox_pt):
     table_btn = QPushButton("表格\n数据表 · 结果表")
     table_btn.setMinimumSize(220, 130)
     table_btn.setStyleSheet(style)
+    sub_btn = QPushButton("这是子图\n多子图中框一个 · 不再切分")
+    sub_btn.setMinimumSize(220, 130)
+    sub_btn.setStyleSheet("QPushButton { font-size: 15px; font-weight: bold; padding: 14px 16px;"
+                          " border: 2px solid #cfe8d0; border-radius: 10px; }"
+                          "QPushButton:hover { background: #e0f2e2; }")
     buttons.addWidget(chart_btn)
     buttons.addWidget(table_btn)
+    buttons.addWidget(sub_btn)
     layout.addLayout(buttons)
 
     result = {"kind": None}
     chart_btn.clicked.connect(lambda: (result.__setitem__("kind", "chart"), dialog.accept()))
     table_btn.clicked.connect(lambda: (result.__setitem__("kind", "table"), dialog.accept()))
+    sub_btn.clicked.connect(lambda: (result.__setitem__("kind", "chart_sub"), dialog.accept()))
     dialog.exec()
     return result["kind"]
