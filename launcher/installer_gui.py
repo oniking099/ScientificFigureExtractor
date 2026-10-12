@@ -50,6 +50,8 @@ ZIP_NAME_RE = re.compile(r"^SFE-full-[A-Za-z0-9._-]+\.zip$")
 
 LOG_DIR = Path(tempfile.gettempdir()) / "SFE-installer"
 LOG_PATH = LOG_DIR / "installer.log"
+# 实际安装位置记录（跨会话记忆：升级时预填 + 启动/版本检测用）
+LOCATION_FILE = Path(os.environ.get("APPDATA", "")) / "SFE-installer" / "location.txt"
 
 # 固定内容的快捷方式生成脚本（参数经 argv 传入，不经命令字符串）
 _MKLNK_PS1 = """param($Lnk, $Target, $WorkDir)
@@ -72,13 +74,61 @@ def log(message: str) -> None:
 
 
 def install_root() -> Path:
-    """安装目录（%LOCALAPPDATA% 下固定位置）；环境异常时拒绝而非写向别处。"""
+    """默认安装目录（%LOCALAPPDATA% 下固定位置）；环境异常时拒绝而非写向别处。"""
     root = Path(os.environ["LOCALAPPDATA"]) / APP_DIR_NAME
     home = Path.home().resolve()
     resolved = root.resolve()
     if home != resolved and home not in resolved.parents:
         raise RuntimeError("LOCALAPPDATA 环境异常，安装目录越界，拒绝继续")
     return root
+
+
+def read_install_location() -> Path:
+    """实际安装位置：记录文件优先（用户上次选择），回落默认路径。"""
+    try:
+        if LOCATION_FILE.is_file():
+            loc = Path(LOCATION_FILE.read_text(encoding="utf-8").strip())
+            if (loc / "ScientificFigureExtractor.exe").is_file():
+                return loc
+    except OSError:
+        pass
+    return install_root()
+
+
+def _save_install_location(loc: Path) -> None:
+    try:
+        LOCATION_FILE.parent.mkdir(parents=True, exist_ok=True)
+        LOCATION_FILE.write_text(str(loc), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _assert_writable_parent(target: Path) -> None:
+    """安装位置防御：系统关键目录拒绝 + 父目录可写检查（Program Files 等
+    需管理员权限的位置给出说人话提示）。盘根只禁"装在根上"，不禁整盘。"""
+    t = str(target.resolve()).lower().rstrip("\\/")
+    anchor = str(target.resolve().anchor).lower().rstrip("\\/")  # 如 c:
+    if t == anchor:  # 装在盘根（如 C:\SFE 的父级是根时仍允许，直接 C:\ 不允许）
+        raise RuntimeError("不允许直接安装到盘根，请选一个子文件夹（如 D:\\软件\\SFE）。")
+    prefix_forbidden = [
+        str(Path(os.environ.get("SystemRoot", r"C:\Windows")).resolve()).lower(),
+        str(Path(os.environ.get("ProgramFiles", r"C:\Program Files")).resolve()).lower(),
+    ]
+    for f in prefix_forbidden:
+        f = f.rstrip("\\/")
+        if t.startswith(f + "\\"):
+            raise RuntimeError(
+                f"不允许安装到系统目录：{f}\n"
+                f"请换一个位置（如 D:\\软件\\SFE）。")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        probe = target.parent / ".sfe_write_test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+    except OSError as exc:
+        raise RuntimeError(
+            f"安装位置不可写（可能需要管理员权限）：{target}\n"
+            f"请换一个位置后重试。({exc})") from exc
 
 
 # ---------------------------------------------------------------- host 安全校验
@@ -173,10 +223,12 @@ class _Cancelled(Exception):
 
 # ---------------------------------------------------------------- 安装动作（工作线程）
 class Installer(threading.Thread):
-    def __init__(self, events: "queue.Queue[tuple]", stop_flag: threading.Event) -> None:
+    def __init__(self, events: "queue.Queue[tuple]", stop_flag: threading.Event,
+                 install_dir: Path) -> None:
         super().__init__(daemon=True)
         self.events = events
         self.stop_flag = stop_flag
+        self.install_dir = install_dir
 
     def _stage(self, text: str) -> None:
         self.events.put(("stage", text))
@@ -198,7 +250,10 @@ class Installer(threading.Thread):
             self.events.put(("error", f"{exc}\n\n详细日志：{LOG_PATH}"))
 
     def _run(self) -> None:
-        root_dir = install_root()
+        root_dir = self.install_dir
+        if str(root_dir).strip() == "":
+            raise RuntimeError("安装位置不能为空，请填写或浏览选择")
+        root_dir = root_dir.resolve()
 
         self._stage("正在检查最新版本…")
         release = http_get_json(f"{REPO_API}/releases/latest")
@@ -227,6 +282,8 @@ class Installer(threading.Thread):
         if current == tag:
             self.events.put(("uptodate", tag))
             return
+        # 安装位置合法性（用户可自选路径）：越权位置（系统目录）拒绝
+        _assert_writable_parent(root_dir)
 
         tmp_dir = Path(tempfile.mkdtemp(prefix="SFE-setup-"))
         zip_path = tmp_dir / zip_name
@@ -261,6 +318,7 @@ class Installer(threading.Thread):
             self._install(zip_path, root_dir)
             self._make_shortcuts(root_dir)
             (root_dir / VERSION_FILE).write_text(tag, encoding="utf-8")
+            _save_install_location(root_dir)
             log(f"安装完成 {tag} -> {root_dir}")
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -368,33 +426,74 @@ def run_gui() -> int:
 
     root = tk.Tk()
     root.title("ScientificFigureExtractor 安装")
-    root.geometry("540x290")
-    root.resizable(False, False)
+    root.minsize(620, 380)
+    root.geometry("680x420")
+    root.resizable(True, True)
+    # 居中显示（更新几何后再算）
+    root.update_idletasks()
+    _cx = (root.winfo_screenwidth() - root.winfo_reqwidth()) // 2
+    _cy = (root.winfo_screenheight() - root.winfo_reqheight()) // 2
+    root.geometry(f"+{max(_cx, 0)}+{max(_cy, 0)}")
 
     frame = ttk.Frame(root, padding=24)
     frame.pack(fill="both", expand=True)
 
+    ttk.Label(frame, text="科研图表提取软件 · 在线安装",
+              font=("Microsoft YaHei UI", 13, "bold")).pack(anchor="w")
+    ttk.Label(frame, text="安装位置可自行选择（程序自带运行环境，无需另装 Python）",
+              font=("Microsoft YaHei UI", 9)).pack(anchor="w", pady=(2, 10))
+
+    # 安装位置行：默认上次位置/LOCALAPPDATA，可浏览更换
+    path_row = ttk.Frame(frame)
+    path_row.pack(fill="x", pady=(0, 14))
+    ttk.Label(path_row, text="安装位置：").pack(side="left")
+    try:
+        _default_dir = read_install_location()
+    except Exception:
+        _default_dir = install_root()
+    path_var = tk.StringVar(value=str(_default_dir))
+    path_entry = ttk.Entry(path_row, textvariable=path_var)
+    path_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+
+    def _browse() -> None:
+        from tkinter import filedialog
+
+        chosen = filedialog.askdirectory(parent=root, title="选择安装位置",
+                                         initialdir=path_var.get() or "/")
+        if chosen:
+            path_var.set(chosen)
+
+    ttk.Button(path_row, text="浏览…", command=_browse).pack(side="left")
+
     stage_var = tk.StringVar(value="准备中…")
     detail_var = tk.StringVar(value="")
-    ttk.Label(frame, textvariable=stage_var, font=("Microsoft YaHei UI", 12, "bold")).pack(anchor="w")
-    ttk.Label(frame, textvariable=detail_var, font=("Microsoft YaHei UI", 9)).pack(anchor="w", pady=(4, 14))
+    ttk.Label(frame, textvariable=stage_var, font=("Microsoft YaHei UI", 11, "bold")).pack(anchor="w")
+    ttk.Label(frame, textvariable=detail_var, font=("Microsoft YaHei UI", 9)).pack(anchor="w", pady=(4, 10))
 
-    bar = ttk.Progressbar(frame, length=480, maximum=1000)
+    bar = ttk.Progressbar(frame, maximum=1000)
     bar.pack(fill="x")
     pct_var = tk.StringVar(value="")
-    ttk.Label(frame, textvariable=pct_var, anchor="e").pack(fill="x", pady=(2, 16))
+    ttk.Label(frame, textvariable=pct_var, anchor="e").pack(fill="x", pady=(2, 8))
 
     action_row = ttk.Frame(frame)
-    action_row.pack(side="bottom", anchor="e")
+    action_row.pack(side="bottom", anchor="e", fill="x")
 
     def start_worker() -> None:
         nonlocal worker
-        worker = Installer(events, stop_flag)
+        try:
+            chosen = Path(path_var.get().strip())
+        except Exception:
+            messagebox.showerror("安装位置无效", "安装位置路径无法解析，请重新填写。")
+            return
+        worker = Installer(events, stop_flag, chosen)
         worker.start()
 
     def launch_app() -> None:
-        # 目标路径来自经越界校验的固定安装位置；os.startfile 等同双击，无命令执行面
-        exe = install_root() / "ScientificFigureExtractor.exe"
+        # 目标路径来自记录的实际安装位置（回退默认）；os.startfile 等同双击
+        try:
+            exe = read_install_location() / "ScientificFigureExtractor.exe"
+        except Exception:
+            exe = install_root() / "ScientificFigureExtractor.exe"
         if not exe.is_file():
             messagebox.showerror("启动失败", f"未找到主程序：\n{exe}")
             return
