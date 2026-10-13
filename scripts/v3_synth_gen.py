@@ -117,7 +117,10 @@ def _draw_one(ax, nprng, axis_kind, plot_kind, err_kind, style, palette):
         elif plot_kind == "line_only":
             ax.plot(xs, ys, "-", **common)
         elif plot_kind == "scatter":
-            xs = x + nprng.normal(0, 0.15, n)
+            # 【GT 口径修】抖动只给连续轴——category 轴数据点=类位置（整数
+            # 索引），加 jitter 后 GT x 与 category 模型语义错位致命中全灭
+            if axis_kind != "category":
+                xs = x + nprng.normal(0, 0.15, n)
             ax.scatter(xs, ys, marker=mk, s=28, color=common["color"], edgecolors=common["color"])
         elif plot_kind == "bar_v":
             ax.bar(xs, ys, color=color if style != "bw" else "0.2")
@@ -128,8 +131,13 @@ def _draw_one(ax, nprng, axis_kind, plot_kind, err_kind, style, palette):
         if err_kind == "band" and si == 0:
             ax.fill_between(xs, ys - err[0], ys + err[1], alpha=0.25,
                             color=color if style != "bw" else "0.5")
+        gt_x = xs
+        if axis_kind == "date":
+            # 【GT 口径修】date 轴 GT 记天序数真值（索引×30 天/档，保留
+            # scatter jitter 的连续性——像素与值必须同源）
+            gt_x = [float(v * 30) for v in xs]
         series_gt.append({
-            "x": [float(v) for v in xs], "y": [float(v) for v in ys],
+            "x": [float(v) for v in gt_x], "y": [float(v) for v in ys],
             "color": matplotlib.colors.to_hex(color), "marker": mk,
             "err_lower": [float(v) for v in err[0]] if err else None,
             "err_upper": [float(v) for v in err[1]] if err else None,

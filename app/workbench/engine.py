@@ -1793,10 +1793,14 @@ class WorkbenchEngine:
             ticks = _infer_month_letters(ticks)
             ticks = _ordinalize_month_sequence(ticks)
         group = AxisGroup(role=role, side=side)
+        # 【#8 引擎侧】类别词赋索引值：'C0'/'Amb' 等非数值词 parse 为 NaN
+        # 曾被下方过滤清空（category 档 X 组全灭的引擎真因）——按像素序
+        # 赋 0..n-1（类别轴数学语义），refit 按索引值拟合
+        cat_ticks = [t for t in ticks if t.kind == "category"]
+        for i, t in enumerate(sorted(cat_ticks, key=lambda t: t.pixel)):
+            t.value = float(i)
         # 【回滚记录 3】X 全年份组的年序数换算（timestamp→2017.0）曾接线：
-        # 二分实证它连锁破坏位图链（year value 变化 → 模型/继承/碎片过滤
-        # 分支改变 → Bhatia 切分 1→2、Y 组全灭——纯加法也致坏的实战案例）。
-        # 年份可读性归位图轴位检测专项。
+        # 二分实证它连锁破坏位图链（纯加法也致坏的实战案例）。归位图专项。
         group.ticks = [
             AxisTick(pixel=t.pixel, value=t.value, text=t.text, kind=t.kind,
                      source="auto", confidence=t.confidence)
