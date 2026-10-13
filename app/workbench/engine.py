@@ -44,6 +44,7 @@ class WorkbenchEngine:
         self._line_parser = LineChartParser()
         self._tracker = MarkerTracker()
         self._semantic_filter = None   # 【M7 #2】词行语义过滤（默认关闭）
+        self._layout_hint = None        # 【M7 #4】布局方向语义（默认关闭）
 
     # ------------------------------------------------------------------ 文档
 
@@ -135,8 +136,12 @@ class WorkbenchEngine:
         词行语义过滤（LLM 判刻度/图注/图例角色，非刻度行剔除）。引擎零 LLM
         依赖——不注入=行为与现状逐字节一致（Bhatia 几何判据两次回滚的教训：
         语义层只经显式注入生效，失败时过滤器原样返回）。
+        layout_hint（【M7 #4】）：可选 callable(payload) → {share_x, share_y,
+        layout}——布局方向语义（用户钦点方案），供切分/共享轴继承方向决策；
+        同样只注入生效。
         """
         self._semantic_filter = semantic_filter
+        self._layout_hint = layout_hint
         image = self._build_analysis_image(target)
         if target.kind == "table":
             n_cells = self._extract_table_cells(target)
