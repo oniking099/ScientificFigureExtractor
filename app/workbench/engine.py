@@ -43,6 +43,7 @@ class WorkbenchEngine:
         self._axis_detector = AxisDetector()
         self._line_parser = LineChartParser()
         self._tracker = MarkerTracker()
+        self._semantic_filter = None   # 【M7 #2】词行语义过滤（默认关闭）
 
     # ------------------------------------------------------------------ 文档
 
@@ -124,10 +125,18 @@ class WorkbenchEngine:
 
     # ------------------------------------------------------------------ 分析（框选/选定后）
 
-    def analyze_target(self, target: ExtractionTarget) -> ExtractionTarget:
+    def analyze_target(self, target: ExtractionTarget,
+                       semantic_filter=None) -> ExtractionTarget:
         """目标 → 高 DPI crop → OCR → Panel/轴组/系列/点。
         【T1】表格目标（kind="table"）：文本层词几何聚类还原单元格矩阵，
-        数值直读文字层（不经 LLM、不经像素换算），不走图表分析链路。"""
+        数值直读文字层（不经 LLM、不经像素换算），不走图表分析链路。
+
+        semantic_filter（【M7 #2】）：可选 callable(list[TextItem]) → list，
+        词行语义过滤（LLM 判刻度/图注/图例角色，非刻度行剔除）。引擎零 LLM
+        依赖——不注入=行为与现状逐字节一致（Bhatia 几何判据两次回滚的教训：
+        语义层只经显式注入生效，失败时过滤器原样返回）。
+        """
+        self._semantic_filter = semantic_filter
         image = self._build_analysis_image(target)
         if target.kind == "table":
             n_cells = self._extract_table_cells(target)
@@ -655,7 +664,25 @@ class WorkbenchEngine:
         # 【Bhatia 修复回滚记录】caption 句行排除（_drop_caption_rows）曾试
         # 接线两次：句子判据误伤 Alonso/Chaudhary 锚点探针（图注行混图例/
         # 星号词），按探针红线回滚。图注混入建组归"位图轴位检测专项"处理。
+        # 【M7 #2】词行语义过滤 + 文本层替换的正确顺序：
+        # OCR 词与文本层词**分别**过滤（剔句子行），文本层过滤后仍 ≥3 词
+        # 才替换（位图子图的"文本层"常只有图注——过滤后为空，必须保留
+        # OCR 读到的真刻度，不能被空集替换；Bhatia 实战教训）。
+        # 语义过滤仅显式注入时生效；内部失败原样返回（零回归）。
+        _sf = getattr(self, "_semantic_filter", None)
+
+        def _apply_sf(items_list):
+            if _sf is None or not items_list:
+                return items_list
+            try:
+                return _sf(items_list)
+            except Exception:
+                logger.exception("词行语义过滤失败——按未注入继续")
+                return items_list
+
+        panel_items = _apply_sf(panel_items)
         pdf_items = self._pdf_text_items(target, sx1, sy1, sx2, sy2)
+        pdf_items = _apply_sf(pdf_items)
         if pdf_items is not None and len(pdf_items) >= 3:
             panel_items = pdf_items
         gitems, gsub = items, sub  # 共享 X 标签采集用（顶行子图标签常在底行子图下方）
@@ -1697,15 +1724,10 @@ class WorkbenchEngine:
             ticks = _infer_month_letters(ticks)
             ticks = _ordinalize_month_sequence(ticks)
         group = AxisGroup(role=role, side=side)
-        if role == "x":
-            # 【Bhatia 型修复】X 轴全为年份词（2-4 个，实验年份类别）：值
-            # 从 timestamp 换算为年序数（2017.0/2018.0）——此前 datetime 原值
-            # （1483200000 等）在定标页无法辨认，用户视为"定标失败"
-            year_ticks = [t for t in ticks if t.kind == "year"]
-            if len(year_ticks) == len(ticks) and 2 <= len(ticks) <= 4:
-                for t in ticks:
-                    if t.kind == "year":
-                        t.value = t.value / 31557600.0 + 1970.0
+        # 【回滚记录 3】X 全年份组的年序数换算（timestamp→2017.0）曾接线：
+        # 二分实证它连锁破坏位图链（year value 变化 → 模型/继承/碎片过滤
+        # 分支改变 → Bhatia 切分 1→2、Y 组全灭——纯加法也致坏的实战案例）。
+        # 年份可读性归位图轴位检测专项。
         group.ticks = [
             AxisTick(pixel=t.pixel, value=t.value, text=t.text, kind=t.kind,
                      source="auto", confidence=t.confidence)
