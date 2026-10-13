@@ -127,7 +127,8 @@ class WorkbenchEngine:
     # ------------------------------------------------------------------ 分析（框选/选定后）
 
     def analyze_target(self, target: ExtractionTarget,
-                       semantic_filter=None) -> ExtractionTarget:
+                       semantic_filter=None,
+                       layout_hint=None) -> ExtractionTarget:
         """目标 → 高 DPI crop → OCR → Panel/轴组/系列/点。
         【T1】表格目标（kind="table"）：文本层词几何聚类还原单元格矩阵，
         数值直读文字层（不经 LLM、不经像素换算），不走图表分析链路。
