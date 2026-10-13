@@ -311,7 +311,8 @@ class WorkbenchEngine:
                   if bx1 - 2 <= (w[0] + w[2]) / 2 <= bx2 + 2
                   and by1 - 2 <= (w[1] + w[3]) / 2 <= by2 + 2]
         if len(inside) < 4:
-            return 0
+            # 【M7 #5】扫描件路径：无文本层 → 渲染图+OCR 词+线框网格还原
+            return self._extract_table_cells_scanned(target)
         # 行聚类（y 中心 tol 3.5pt）
         rows: list[list] = []
         for w in sorted(inside, key=lambda w: (w[1] + w[3]) / 2):
@@ -355,6 +356,39 @@ class WorkbenchEngine:
                 break
         target.table_header_rows = header_rows
         return len(target.table_cells)
+
+    def _extract_table_cells_scanned(self, target) -> int:
+        """【M7 #5】扫描表格：渲染 300dpi → OCR 词 + 线框网格（Hough）落格。"""
+        try:
+            from ..tables.scanned_table import restore_scanned_table
+            image = self.get_analysis_image(target)
+            if image is None:
+                return 0
+            ocr_result = self._ocr_page(image, target.page_no)
+            items = _items_to_text(ocr_result)
+            if not items:
+                return 0
+            words = [(i.text or "",
+                      (i.bbox.x1 + i.bbox.x2) / 2,
+                      (i.bbox.y1 + i.bbox.y2) / 2) for i in items]
+            cells = restore_scanned_table(image, words)
+            if len(cells) < 4:
+                return 0
+            target.table_cells = cells
+            from ..tables.cell_detector import _is_numeric
+            header_rows = 1
+            max_row = max(c["row"] for c in cells)
+            for r in range(1, min(max_row, 4) + 1):
+                row_texts = [c["text"] for c in cells if c["row"] == r and c["text"]]
+                if row_texts and sum(1 for t in row_texts if _is_numeric(t)) / len(row_texts) <= 0.5:
+                    header_rows = r + 1
+                else:
+                    break
+            target.table_header_rows = header_rows
+            target.chart_type = "table"
+            return len(cells)
+        except Exception:
+            return 0
 
     def _pdf_text_items(self, target, sx1: int, sy1: int, sx2: int, sy2: int):
         """PDF 文本层 → 面板局部 TextItem（精确位置 + 颜色）；非 PDF/无文本返回 None。
