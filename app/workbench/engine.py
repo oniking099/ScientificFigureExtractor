@@ -652,6 +652,9 @@ class WorkbenchEngine:
         # PDF 文本层优先：出版 PDF 的文字位置/内容零误差（OCR 近似且连写
         # 月字母拆分有漂移）。文本层有词 → 替换 OCR items；扫描件无文本层
         # 自动回退 OCR
+        # 【Bhatia 修复回滚记录】caption 句行排除（_drop_caption_rows）曾试
+        # 接线两次：句子判据误伤 Alonso/Chaudhary 锚点探针（图注行混图例/
+        # 星号词），按探针红线回滚。图注混入建组归"位图轴位检测专项"处理。
         pdf_items = self._pdf_text_items(target, sx1, sy1, sx2, sy2)
         if pdf_items is not None and len(pdf_items) >= 3:
             panel_items = pdf_items
@@ -718,6 +721,9 @@ class WorkbenchEngine:
 
         # X 刻度行聚类：刻度应位于"紧邻轴线的同一行"（y1 高度一致）；
         # 图例/显著性字母虽落在 band 内但在另一行——按最近轴线的一行取（通用规则）
+        # 【Bhatia 修复回滚记录 2】纯年份 X 行抢占（_year_tick_row）曾接线：
+        # Alonso 图内注记年份词（1999/2000）抢占月字母 X 轴致探针 FAIL，
+        # 一并回滚。位图 X 行选择归"位图轴位检测专项"。
         x_row_items = _nearest_tick_row(detection.x_tick_items, detection.x_axis_y)
         if len(x_row_items) < 2:
             # 【M5】日期跨度宽词补采（'2020-2021' 被 _is_short 横宽门拒收）
@@ -1691,6 +1697,15 @@ class WorkbenchEngine:
             ticks = _infer_month_letters(ticks)
             ticks = _ordinalize_month_sequence(ticks)
         group = AxisGroup(role=role, side=side)
+        if role == "x":
+            # 【Bhatia 型修复】X 轴全为年份词（2-4 个，实验年份类别）：值
+            # 从 timestamp 换算为年序数（2017.0/2018.0）——此前 datetime 原值
+            # （1483200000 等）在定标页无法辨认，用户视为"定标失败"
+            year_ticks = [t for t in ticks if t.kind == "year"]
+            if len(year_ticks) == len(ticks) and 2 <= len(ticks) <= 4:
+                for t in ticks:
+                    if t.kind == "year":
+                        t.value = t.value / 31557600.0 + 1970.0
         group.ticks = [
             AxisTick(pixel=t.pixel, value=t.value, text=t.text, kind=t.kind,
                      source="auto", confidence=t.confidence)
@@ -1991,6 +2006,48 @@ def _band_error_at(bands, x: float, marker_color_bgr) -> tuple[float, float] | N
     return None
 
 
+def _drop_caption_rows(panel_items):
+    """【Bhatia 型修复】剔除图注/正文句子行：同一横行（y1 聚类）≥6 词且
+    数值词占比 <30% → 整行剔除。刻度行数值占比必然高、类别行词少（<6），
+    句子行两判据都不满足——不会误伤。"""
+    if not panel_items:
+        return panel_items
+    import re as _re
+
+    num_pat = _re.compile(r"^[\d.,:%\-−]+$")
+
+    rows: list[list] = []
+    for it in sorted(panel_items, key=lambda i: i.bbox.y1):
+        if rows and abs(it.bbox.y1 - rows[-1][0].bbox.y1) <= \
+                max(10.0, 0.35 * it.bbox.height):
+            rows[-1].append(it)
+        else:
+            rows.append([it])
+    drop: set[int] = set()
+    if panel_items:
+        frame_w = max(i.bbox.x2 for i in panel_items) - min(i.bbox.x1 for i in panel_items)
+    else:
+        frame_w = 0.0
+    for row in rows:
+        if len(row) < 6:
+            continue
+        n_num = sum(1 for it in row if num_pat.match((it.text or "").strip()))
+        if n_num / len(row) >= 0.3:
+            continue  # 数值行（刻度）
+        # 句子判据（类别刻度行全是短词，不满足任一条）：
+        # ①长词 ≥3 个（significantly/different/Elevated 这类 ≥8 字符）
+        # ②行从框左缘起且横贯 >85% 框宽（caption 铺满框，刻度行只在 plot 内）
+        n_long = sum(1 for it in row if len((it.text or "").strip()) >= 8)
+        row_x1 = min(it.bbox.x1 for it in row)
+        row_w = max(it.bbox.x2 for it in row) - row_x1
+        frame_x1 = min(i.bbox.x1 for i in panel_items)
+        starts_left = (row_x1 - frame_x1) < 0.08 * max(frame_w, 1.0)
+        spans = row_w > 0.85 * max(frame_w, 1.0)
+        if n_long >= 3 or (starts_left and spans):
+            drop.update(id(it) for it in row)
+    return [it for it in panel_items if id(it) not in drop]
+
+
 def _nearest_tick_row(tick_items, axis_y: float):
     """按 y1 聚类成行，取"距轴线最近且元素最多"的行（图例混入消除）。"""
     if not tick_items:
@@ -2003,6 +2060,30 @@ def _nearest_tick_row(tick_items, axis_y: float):
             rows.append([item])
     best = max(rows, key=lambda row: (-min(abs(i.bbox.y1 - axis_y) for i in row), len(row)))
     return best if len(best) >= 2 else tick_items
+
+
+def _year_tick_row(items, axis_y: float, x_min: float, x_max: float):
+    """【Bhatia 型】纯年份 X 刻度行补采：轴线下带内 ≥2 个 2017/2018 式
+    年份词成行（实验年份类别轴）。返回该行词或空表。"""
+    import re as _re
+
+    pat = _re.compile(r"^(19|20)\d{2}$")
+    cands = []
+    for i in items:
+        t = (i.text or "").strip()
+        if not pat.fullmatch(t):
+            continue
+        cx = (i.bbox.x1 + i.bbox.x2) / 2
+        if not (x_min - 30 <= cx <= x_max + 30):
+            continue
+        if axis_y - 8 <= i.bbox.y1 <= axis_y + 100:
+            cands.append(i)
+    if len(cands) < 2:
+        return []
+    ys = sorted(i.bbox.y1 for i in cands)
+    med = ys[len(ys) // 2]
+    row = [i for i in cands if abs(i.bbox.y1 - med) < 20]
+    return row if len(row) >= 2 else []
 
 
 def _date_span_tick_row(items, axis_y: float, x_min: float, x_max: float):
