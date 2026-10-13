@@ -154,19 +154,23 @@ class WorkbenchEngine:
 
         items = _items_to_text(ocr_result)
         axis_detection = self._axis_detector.detect(image, items, BBox(0, 0, image.shape[1], image.shape[0]))
+        # 【M4-7】标签网格证据（提前计算，双消费：①轴检失败时不早退；
+        # ②柱布局直通豁免——柱图防误切直通会挡住多子图柱图的标签切分，
+        # connected+bar 组合实测全灭根因）
+        _pitems_probe = None
+        try:
+            from ..v3.panel_seg import _panel_label_grid
+            _pitems_probe = self._pdf_text_items(
+                target, 0, 0, image.shape[1], image.shape[0])
+            has_label_grid = bool(
+                _panel_label_grid(_pitems_probe or [], image.shape[1], image.shape[0]))
+        except Exception:
+            has_label_grid = False
         if axis_detection.x_axis_y is None:
             # 【M4-2】多子图整图框选时轴检测常失败（共享轴只在底行/左列，
             # 整图无通长 X 轴线）——此前直接单 panel 早退，r3x3 档全灭的
             # 真根因。panel 标签网格证据（(a)(b)(c)…）存在时继续走切分
             # 流程（切出的子图各自局部建轴），无标签才维持早退。
-            try:
-                from ..v3.panel_seg import _panel_label_grid
-                pitems_probe = self._pdf_text_items(
-                    target, 0, 0, image.shape[1], image.shape[0])
-                has_label_grid = bool(
-                    _panel_label_grid(pitems_probe or [], image.shape[1], image.shape[0]))
-            except Exception:
-                has_label_grid = False
             if not has_label_grid:
                 target.panels = [Panel(label="main", bbox_analysis=(0, 0, image.shape[1], image.shape[0]))]
                 target.panels[0].warnings.append({"code": "AXIS_NOT_FOUND", "level": "WARNING",
@@ -189,10 +193,23 @@ class WorkbenchEngine:
         # 【M4 两级框选禁止条款】用户声明"这是子图"（no_split）——跳过
         # 空白/网格/标签/脊线全部切分，整框单 panel 直通（禁止对已声明
         # 子图的框选再做 Panel Detection）
-        bar_layout = self._count_vector_bars(target) >= 8 or getattr(target, "no_split", False)
+        bar_layout = (self._count_vector_bars(target) >= 8 and not has_label_grid)             or getattr(target, "no_split", False)
         if bar_layout:
             sub_regions = [region_full]
             grid_used = True   # 跳过下方 grid 与列切分
+        elif self._count_vector_bars(target) >= 8 and has_label_grid:
+            # 【M4-7】多子图柱图（标签证据豁免直通）：标签直通切分——空白
+            # 切分会碎切柱间隙（connected+bar 实测 1→14 过切），标签切线是
+            # 唯一可靠边界（每子图一个标签）
+            try:
+                from ..v3.panel_seg import segment_panels
+                seg = segment_panels(image, region_full, _pitems_probe)
+                sub_regions = list(seg.regions) if seg and len(seg.regions) > 1 else [region_full]
+                grid_used = True
+                logger.info("多子图柱图标签直通切分：%d 区", len(sub_regions))
+            except Exception:
+                sub_regions = [region_full]
+                grid_used = True
         else:
             sub_regions = split_panels_by_whitespace(image, region_full)
             grid_used = False
