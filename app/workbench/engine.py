@@ -574,6 +574,18 @@ class WorkbenchEngine:
                 left_x, right_x = hbar_map[index]
                 data_point.extra["error_x_pixels"] = [left_x, right_x]
                 data_point.extra["errorbar_x_source"] = "vector-horizontal"
+                # 【M7 #6】横误差值换算（X 轴模型在则值留痕，导出层消费）
+                try:
+                    _xg = panel.group("x")
+                    if _xg is not None:
+                        _xm = axis_model_of(_xg)
+                        if _xm is not None:
+                            data_point.extra["error_x_left"] = float(
+                                _xm.pixel_to_value(left_x))
+                            data_point.extra["error_x_right"] = float(
+                                _xm.pixel_to_value(right_x))
+                except Exception:
+                    pass
             series.points.append(data_point)
         if not any(s.points for s in by_name.values()):
             return False

@@ -235,6 +235,13 @@ def collect_user_columns(project) -> dict:
     for metric in metrics:
         unit = f" ({metric.get('unit')})" if metric.get('unit') else ""
         header += [f"{metric.get('name')}{unit}", f"{metric.get('name')}{error_suffix}"]
+    # 【M7 #6】横误差条件列：任一点带 X 方向误差值才追加（不给常规导出加空列）
+    has_x_err = any(
+        pt.extra.get("error_x_left") is not None or pt.extra.get("error_x_right") is not None
+        for target in targets for panel in target.panels
+        for s_ in panel.series for pt in s_.points)
+    if has_x_err:
+        header.append("x-error")
     return {"a1": a1, "header": header, "factor_names": factor_names,
             "factor_levels": {k: sorted(v) for k, v in factor_levels.items()},
             "metrics": metrics, "x_name": x_name}
@@ -341,6 +348,14 @@ def build_user_sheet(workbook, project, overrides: Optional[dict] = None) -> obj
                         (f"{x_value:g}" if isinstance(x_value, float) and x_value % 1 else x_value))
                     row[metric_col] = point.y_value if point.y_value is not None else ""
                     row[metric_col + 1] = point.error if point.error is not None else ""
+                    if len(header) > metric_col + 2 and header[-1] == "x-error":
+                        xl = point.extra.get("error_x_left")
+                        xr = point.extra.get("error_x_right")
+                        if xl is not None and xr is not None:
+                            row[metric_col + 2] = (f"{xl:g}~{xr:g}"
+                                                   if abs(xr - xl) > 1e-9 else f"{xl:g}")
+                        elif xl is not None or xr is not None:
+                            row[metric_col + 2] = f"{(xl if xl is not None else xr):g}"
                     for column_index, value in enumerate(row, 1):
                         sheet.cell(row=row_index, column=column_index, value=value)
                     row_index += 1
