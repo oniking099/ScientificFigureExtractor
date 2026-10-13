@@ -62,7 +62,20 @@ python scripts/v3_radar.py v3test/tier1 --tag <本次改动名>
 6. 用户界面原则：双击 exe 零命令行；说人话的报错+建议操作；人工修改永远
    优先且不被自动结果覆盖。
 
-## 七、当前进度快照（2026-10-12）
+## 七、当前进度快照（2026-10-13）
+
+- **能力水位（GT 口径修正版套件，radar_baseline 同步）**：
+  point **55.7%**（M7 九项计划前 25.2%）| panel 28.2% | errbar 24.3% | engine_fail 1
+- **M7 九项（2026-10-13 收官 9/9）**：LLM 语义层框架（任务注册/数值禁区/失败
+  可见/差异报告）；词层语义过滤（Bhatia 探针双模式 PASS）；OCR 连读修复；
+  布局判断 Provider；扫描表格（线框网格还原率 100%）；横误差导出 x-error 列；
+  connected+bar 分割；GT 口径两修+类别词索引赋值；能力门 pre-commit 钩子+发版
+- **发版**：v20261013b（latest）；本地领先 origin 多个 commit 等 push
+- **遗留（下批）**：OCR 小字（category/date 根因）；F2；Chaudhary 抖动；log 救援
+  混词；位图轴位专项；LLM 真实验收（用户 Key）
+- 回归：pytest 全绿；探针 5/6（Chaudhary=已知抖动）；能力门通过
+
+## 七b、历史快照（2026-10-12）
 
 - **能力水位（新合成套件 520 例带 panel 标签版，radar_baseline 同步）**：
   panel 32.2% | axis 69.1%（分母效应：建轴绝对数上升）| point **52.3%**（本日起点
