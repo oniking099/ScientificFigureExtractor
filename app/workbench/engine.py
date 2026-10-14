@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
+from pathlib import Path as _Path
 import numpy as np
 
 from ..axes.axis_detector import AxisDetector
@@ -540,6 +541,32 @@ class WorkbenchEngine:
         markers = markers
         if len(markers) < 2:
             return False
+        # 【批2·项3】误差画法类型前置判定（LLM 可用时）：unconventional
+        # （星号族/锯齿等非常规）→ 提前说人话+跳过硬取（误差列留空），
+        # 绝不把不支持形态凑成数值；LLM off/失败 → 现状（几何提取）
+        _error_form = None
+        try:
+            _cfgp = getattr(self, "_llm_config_provider", None)
+            _lcfg = _cfgp() if _cfgp else None
+            if _lcfg:
+                from ..semantics.semantic_layer import run_semantic_task
+                _stars = sum(1 for i in panel_items
+                             if (i.text or "").strip().startswith("*"))
+                _res = run_semantic_task("error_form_classify", {
+                    "visual": {"star_words": _stars},
+                    "caption": (target.caption if target is not None else "")[:300],
+                }, _lcfg)
+                if _res.ok:
+                    _error_form = _res.data["form"]
+                    if _error_form == "unconventional":
+                        panel.warnings.append({
+                            "code": "ERROR_FORM_UNSUPPORTED", "level": "WARNING",
+                            "message": f"本图误差画法非常规（{_res.data['note']}）——"
+                                       f"误差列将留空，请人工核对"})
+
+        except Exception:
+            _error_form = None
+
         # 【E1】矢量误差棒（断线横杠式在矢量层无断线）：茎签名提取 + 按 x
         # 配对 → error_pixel_upper/lower → recalc 自动换算 ±sd（-sd 列数据）
         from ..markers.vector_errorbars import (attach_errorbars,
@@ -549,6 +576,8 @@ class WorkbenchEngine:
             errorbars = extract_pdf_errorbars(page, target.transform, panel.bbox_analysis)
         except Exception:
             errorbars = []
+        if _error_form == "unconventional":
+            errorbars = []   # 【批2·项3】不支持画法：跳过硬取，误差留空不凑数
         bar_map = attach_errorbars(markers, errorbars) if errorbars else {}
         # 【M6】横误差（X 方向）：水平茎提取+marker 锚定——像素留痕在
         # extra（字段/导出联动归 M7 表头语义阶段统一定）
@@ -1142,8 +1171,44 @@ class WorkbenchEngine:
             self._points_from_line(raw, panel, ctx, sx1, sy1)
             self._mark_significance(panel, target, panel_items)
             self._postprocess_points(panel)
+            self._metric_domain_filter(panel, target)
             return True
         return False
+
+    def _metric_domain_filter(self, panel, target) -> None:
+        """【批2·项4】参数域过滤：LLM 判定系列是否为目标科研参数（对照
+        78 xlsx 指标词表）——非参数系列记入 target.non_metric_series，
+        导出长表跳过+问题中心提示。LLM off/失败 → 不过滤（现状）。"""
+        try:
+            _cfgp = getattr(self, "_llm_config_provider", None)
+            _lcfg = _cfgp() if _cfgp else None
+            if not _lcfg:
+                return
+            vocab_path = _Path(__file__).resolve().parents[1] / "config" / "metrics_vocab.txt"
+            vocab = ""
+            try:
+                vocab = vocab_path.read_text(encoding="utf-8")[:600]
+            except OSError:
+                pass
+            from ..semantics.semantic_layer import run_semantic_task
+            yg = panel.group("y")
+            axis_label = (yg.label if yg else "") or ""
+            for series in panel.series:
+                if not series.points or series.name in (target.non_metric_series or []):
+                    continue
+                res = run_semantic_task("series_is_metric", {
+                    "vocab": vocab, "series_name": series.name or "",
+                    "axis_label": axis_label,
+                    "legend_words": ",".join((getattr(target, "legend_words", None) or [])[:10]),
+                }, _lcfg)
+                if res.ok and not res.data["is_metric"]:
+                    target.non_metric_series.append(series.name)
+                    panel.warnings.append({
+                        "code": "NON_METRIC_SERIES", "level": "WARNING",
+                        "message": f"系列 {series.name!r} 判定为非目标参数"
+                                   f"（{res.data['reason']}）——已标注，导出长表将跳过"})
+        except Exception:
+            return
 
     @staticmethod
     def _has_data_lines(crop) -> bool:
@@ -1487,6 +1552,26 @@ class WorkbenchEngine:
         styles = LegendParser().parse(image, legend_bbox, items) or []
         if not styles:
             return "图例文字已识别但未配到色块（黑白图例暂不支持自动配色）"
+        # 【批2·项2】LLM 优先：图例词条语义判定（哪些是真系列名+正名）——
+        # OCR 无理解能力（连读词/噪声词分不出），LLM 有；失败回退纯规则
+        try:
+            from ..semantics.semantic_layer import run_semantic_task
+            llm_cfg = getattr(self, "_llm_config_provider", None) and self._llm_config_provider()
+            if llm_cfg:
+                entries = [{"text": st.name} for st in styles]
+                res = run_semantic_task("legend_semantics", {"entries": entries}, llm_cfg)
+                if res.ok:
+                    kept = []
+                    for st, item in zip(styles, res.data["entries"]):
+                        if not item["is_series"]:
+                            continue          # LLM 判非系列名（噪声/单位词）→ 剔除
+                        if item["clean"] and item["clean"] != st.name:
+                            st.name = item["clean"]
+                        kept.append(st)
+                    if kept:
+                        styles = kept
+        except Exception:
+            pass  # LLM 失败=纯规则现状
         # 【E3b 黑白防线】图例样式全部近同色（黑白/灰度图例——色距两两
         # <30）时颜色重归属无意义（所有点都归到第一个样式，用户实测系列
         # 全变同一个名）：只按样式词序给未命名系列（Series/Unknown 前缀）

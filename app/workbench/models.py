@@ -87,6 +87,14 @@ class ExtractionTarget:
     chart_type: str = "unknown"
     no_split: bool = False                 # 【M4】两级框选禁止条款：用户声明"这是子图"——跳过再切分
     semantic_report: Optional[dict] = None  # 【M7】LLM 语义介入差异报告留痕
+    # 【批2·项4】参数域过滤：LLM 判定的非参数系列名（示意图/装饰数据）——
+    # 导出长表跳过（78 xlsx 口径：只取目标参数及其误差）
+    non_metric_series: list = field(default_factory=list)
+    # 【批2·项5】跨页表格续接：本目标是上一表格（target_id）的续段——
+    # 分析后按列结构对齐合并（不依赖表头重复）
+    continue_table_from: str = ""
+    # 【批2·项5】本表已合并进 continue_table_from 指向的主表——导出跳过
+    merged_into: str = ""
     created_at: float = field(default_factory=time.time)
 
     def to_dict(self) -> dict:
@@ -109,6 +117,9 @@ class ExtractionTarget:
             "table_header_rows": self.table_header_rows,
             "no_split": self.no_split,
             "semantic_report": self.semantic_report,
+            "non_metric_series": list(self.non_metric_series),
+            "continue_table_from": self.continue_table_from,
+            "merged_into": self.merged_into,
             "created_at": self.created_at,
         }
 
@@ -137,6 +148,9 @@ class ExtractionTarget:
             table_header_rows=data.get("table_header_rows", 1),
             no_split=bool(data.get("no_split", False)),
             semantic_report=data.get("semantic_report"),
+            non_metric_series=list(data.get("non_metric_series") or []),
+            continue_table_from=str(data.get("continue_table_from", "") or ""),
+            merged_into=str(data.get("merged_into", "") or ""),
             created_at=data.get("created_at", time.time()),
         )
         target.panels = [Panel.from_dict(p) for p in data.get("panels", [])]

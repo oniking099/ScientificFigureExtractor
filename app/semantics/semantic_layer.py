@@ -210,6 +210,75 @@ def _panel_layout(resolver, payload: dict) -> dict:
             "layout": str(out.get("layout", "grid"))}
 
 
+@semantic_task("legend_semantics",
+               output_keys={"entries"})
+def _legend_semantics(resolver, payload: dict) -> dict:
+    """【批2·项2】图例词条语义判定（LLM 优先，规则兜底）：OCR 读出的图例
+    词哪些是真系列名、正名是什么（'PM130e03eC02' 这类连读词 OCR 分不出，
+    LLM 有理解能力）。输出 is_series 布尔 + clean 文本——纯语义，
+    颜色↔系列对应仍由规则像素采样完成（数值禁区不破）。"""
+    entries = payload.get("entries") or []
+    if not entries:
+        return {"entries": []}
+    prompt = (
+        "你是科研图表图例解析助手。下面是图例区 OCR 读出的词条（可能含噪声/"
+        "连读/单位词）。判断每条是否为真系列名并给出干净写法。只输出 JSON："
+        '{"entries":[{"i":0,"is_series":true,"clean":"Amb"},...]}，'
+        "不要输出任何数值或坐标。\n"
+        + json.dumps(entries, ensure_ascii=False)
+    )
+    out = resolver._chat_json(prompt)
+    if not isinstance(out, dict) or "entries" not in out:
+        raise RuntimeError(f"LLM 返回结构不合法: {str(out)[:120]}")
+    results = []
+    for src, item in zip(entries, out["entries"]):
+        is_series = bool(item.get("is_series", True))
+        clean = str(item.get("clean", "")).strip() or str(src.get("text", "")).strip()
+        results.append({"is_series": is_series, "clean": clean})
+    if len(results) != len(entries):
+        raise RuntimeError("LLM 条目数不符")
+    return {"entries": results}
+
+
+@semantic_task("error_form_classify",
+               output_keys={"form", "note"})
+def _error_form_classify(resolver, payload: dict) -> dict:
+    """【批2·项3】误差画法类型前置判定：stem_cap（常规茎帽）/ band（带状）/
+    none / unconventional（非常规——锯齿/星号族等，几何不支持时提前说人话，
+    绝不硬取）。输入 caption 误差原文+视觉形态摘要，输出枚举标签。"""
+    out = resolver._chat_json(
+        "你是科研图表误差画法判定助手。图内检测到的视觉形态："
+        f"{json.dumps(payload.get('visual', {}), ensure_ascii=False)}；"
+        f"图注原文片段：{str(payload.get('caption', ''))[:300]!r}。"
+        "判断误差画法类型，只能从这些里选：stem_cap, band, none, "
+        "unconventional。只输出 JSON: {\"form\": \"...\", \"note\": \"一句说明\"}")
+    if not isinstance(out, dict) or "form" not in out:
+        raise RuntimeError("LLM 返回结构不合法")
+    form = str(out.get("form", "stem_cap"))
+    if form not in {"stem_cap", "band", "none", "unconventional"}:
+        form = "stem_cap"
+    return {"form": form, "note": str(out.get("note", ""))[:120]}
+
+
+@semantic_task("series_is_metric",
+               output_keys={"is_metric", "reason"})
+def _series_is_metric(resolver, payload: dict) -> dict:
+    """【批2·项4】参数域过滤：系列是否为目标科研参数（对照指标词表+语境）。
+    非参数系列（示意图/装饰数据）标注不取——输出布尔+理由，无数值。"""
+    out = resolver._chat_json(
+        "你是科研数据提取助手。判断以下数据系列是否为目标科研参数数据"
+        "（词表参考+轴/图例语境）。词表："
+        f"{str(payload.get('vocab', ''))[:600]!r}；系列名："
+        f"{str(payload.get('series_name', ''))!r}；Y 轴标签："
+        f"{str(payload.get('axis_label', ''))!r}；图例词："
+        f"{str(payload.get('legend_words', ''))[:200]!r}。"
+        '只输出 JSON: {"is_metric": true/false, "reason": "一句理由"}')
+    if not isinstance(out, dict) or "is_metric" not in out:
+        raise RuntimeError("LLM 返回结构不合法")
+    return {"is_metric": bool(out.get("is_metric", True)),
+            "reason": str(out.get("reason", ""))[:120]}
+
+
 def semantic_warning(res: SemanticResult) -> Optional[dict]:
     """失败可见：ok=False 时生成 UI WARNING（调用方挂到 panel/target）。"""
     if res.ok:

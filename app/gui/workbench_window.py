@@ -106,6 +106,10 @@ class WorkbenchWindow(QMainWindow):
         self._engine = WorkbenchEngine(
             ocr_provider=_ocr_provider_factory(context),
         )
+        # 【批2】engine 层 LLM 配置入口（图例/误差判型/参数域过滤用）
+        self._engine._llm_config_provider = lambda: (
+            dict(self._ctx.config.get("llm") or {})
+            if (self._ctx.config.get("llm.enabled", False)) else None)
         self.project = WorkbenchProject(mode="SEMI_AUTO")
         self._audit = LLMAudit()
         self._active_target: Optional[ExtractionTarget] = None
@@ -296,6 +300,38 @@ class WorkbenchWindow(QMainWindow):
         except Exception:
             return None, None
 
+    def _merge_continued_table(self, target) -> None:
+        """【批2·项5】续接表格合并：找主表格目标 → 列结构对齐 → cells
+        并回主目标、续段目标标记 merged_into（不重复进导出）。"""
+        try:
+            from app.tables.table_merge import merge_table_targets
+            main = next((t for t in self.project.targets
+                         if t.target_id == target.continue_table_from
+                         and t.kind == "table"), None)
+            if main is None or not main.table_cells or not target.table_cells:
+                self.statusBar().showMessage(
+                    "续接失败：主表格不存在或两段都没提取到单元格——本段按独立表格保留", 6000)
+                self.doc_page._last_table_target_id = target.target_id
+                return
+            merged, notes = merge_table_targets(
+                main.table_cells, main.table_header_rows,
+                target.table_cells, target.table_header_rows)
+            main.table_cells = merged
+            target.merged_into = main.target_id   # 导出跳过（数据已在主表）
+            target.chart_type = "table"
+            main.warnings = getattr(main, "warnings", [])
+            main.panels = main.panels or []
+            tip = "跨页表格已合并：" + "；".join(notes)
+            self.statusBar().showMessage(tip, 10000)
+            if not main.panels:
+                from app.workbench.models import Panel
+                main.panels = [Panel(label="table", bbox_analysis=(0, 0, 1, 1))]
+            main.panels[0].warnings.append(
+                {"code": "TABLE_MERGED", "level": "INFO", "message": tip})
+            self.doc_page._last_table_target_id = main.target_id
+        except Exception as exc:
+            self.statusBar().showMessage(f"表格合并失败（{exc}）——本段按独立表格保留", 6000)
+
     def _on_manual_target(self, target: ExtractionTarget) -> None:
         """人工框选入口（第四节：只处理框选区域，不做整页自动发现）。"""
         self._analyze_and_register(target, manual=True)
@@ -337,6 +373,11 @@ class WorkbenchWindow(QMainWindow):
         self._pending_semantic_warnings = []
         self._apply_llm_semantics(target)   # 可选语义增强（失败不影响结果）
         self._build_target_schema(target)   # 【E3↑】语义结构（规则即时+LLM 后台）
+        # 【批2·项5】跨页表格续接：列结构对齐合并到主表格（不依赖表头重复）
+        if getattr(target, "continue_table_from", ""):
+            self._merge_continued_table(target)
+        elif target.kind == "table" and target.table_cells:
+            self.doc_page._last_table_target_id = target.target_id
         if manual and not target.figure_no:
             # 【E4】登记表没匹配上 → 下拉让用户选（绝不猜），取消也可继续
             self._ask_figure_identity(target)

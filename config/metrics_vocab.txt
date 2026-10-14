@@ -1,0 +1,12 @@
+A
+Ahigh
+Alow
+Ps
+gs
+gs high
+gs low
+icc
+npr
+ps
+sc
+tr

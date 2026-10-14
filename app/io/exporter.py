@@ -209,6 +209,8 @@ def collect_user_columns(project) -> dict:
             if metric.get("name") and metric["name"] not in seen:
                 seen.add(metric["name"])
                 metrics.append(metric)
+    # 【批2·项5】已合并进主表的续段目标不重复导出
+    targets = [t for t in targets if not getattr(t, "merged_into", "")]
     for target in targets:
         for panel in target.panels:
             for group in panel.axis_groups:
@@ -332,6 +334,10 @@ def build_user_sheet(workbook, project, overrides: Optional[dict] = None) -> obj
                     series.points,
                     key=lambda p: (p.x_value is None, p.x_value
                                    if p.x_value is not None else 0))
+                # 【批2·项4】参数域过滤：非参数系列跳过长表（数据仍在
+                # Raw/追溯 sheet，Warnings 说明）
+                if series.name in (getattr(target, "non_metric_series", None) or []):
+                    continue
                 group_key = (target.target_id, panel.label, series.name)
                 for point in points:
                     first_of_group = group_key != last_group_key

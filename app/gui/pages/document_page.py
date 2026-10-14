@@ -189,14 +189,24 @@ class DocumentPage(QWidget):
         if kind is None:
             return  # 用户取消，不创建目标
         no_split = kind == "chart_sub"
+        cont_table = kind == "table_cont"
         if no_split:
             kind = "chart"
+        if cont_table:
+            kind = "table"
         target = self._engine.create_manual_target(
             self._page_no, bbox_pt, kind=kind,
         )
         if no_split:
             target.no_split = True
             self.hint.setText("已按「子图」创建目标——跳过再切分，直接进入该子图分析…")
+        if cont_table:
+            prev = getattr(self, "_last_table_target_id", "")
+            if prev:
+                target.continue_table_from = prev
+                self.hint.setText("已按「续接表格」创建——将与上一表格按列结构对齐合并…")
+            else:
+                self.hint.setText("没有可续接的上一表格——本段按独立表格处理。")
         self.btn_select.setChecked(False)
         self.manual_selected.emit(self._page_no, bbox_pt)
         self.target_created.emit(target)
@@ -234,14 +244,21 @@ def _ask_target_kind(parent, bbox_pt):
     sub_btn.setStyleSheet("QPushButton { font-size: 15px; font-weight: bold; padding: 14px 16px;"
                           " border: 2px solid #cfe8d0; border-radius: 10px; }"
                           "QPushButton:hover { background: #e0f2e2; }")
+    cont_btn = QPushButton("表格（续接上一表格）\n跨页表格下半段")
+    cont_btn.setMinimumSize(220, 130)
+    cont_btn.setStyleSheet("QPushButton { font-size: 15px; font-weight: bold; padding: 14px 16px;"
+                           " border: 2px solid #e8d0b9; border-radius: 10px; }"
+                           "QPushButton:hover { background: #f7ecdf; }")
     buttons.addWidget(chart_btn)
     buttons.addWidget(table_btn)
     buttons.addWidget(sub_btn)
+    buttons.addWidget(cont_btn)
     layout.addLayout(buttons)
 
     result = {"kind": None}
     chart_btn.clicked.connect(lambda: (result.__setitem__("kind", "chart"), dialog.accept()))
     table_btn.clicked.connect(lambda: (result.__setitem__("kind", "table"), dialog.accept()))
     sub_btn.clicked.connect(lambda: (result.__setitem__("kind", "chart_sub"), dialog.accept()))
+    cont_btn.clicked.connect(lambda: (result.__setitem__("kind", "table_cont"), dialog.accept()))
     dialog.exec()
     return result["kind"]
