@@ -98,7 +98,9 @@ class LLMResolver:
                             {"role": "user", "content": user_payload},
                         ],
                         "temperature": 0,
-                        "max_tokens": 512,  # 部分兼容网关必填，缺失会 400
+                        "max_tokens": 4096,  # 部分兼容网关必填；推理型模型
+                        # （deepseek-flash 实测 reasoning_tokens 会吃掉配额——
+                        # 512 时思考占满 content 为空）须给思考+正文双份余量
                     },
                     timeout=self._timeout,
                     proxies=proxies,
