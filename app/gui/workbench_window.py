@@ -484,6 +484,44 @@ class WorkbenchWindow(QMainWindow):
         self._active_panel_index = 0
         self._enter_panel_stage()
         self._refresh_problems()
+        # 【手动兜底弹窗】自动定标不可用时明确提示转手动（用户钦定：
+        # WebPlotDigitizer 式——确认后直入定标页加刻度模式）
+        self._maybe_prompt_manual_calibration(target)
+
+    def _maybe_prompt_manual_calibration(self, target) -> None:
+        """检测自动定标不可用的轴 → 弹窗提示手动（确认后直入定标页加刻度）。"""
+        try:
+            reasons = []
+            for i, panel in enumerate(target.panels):
+                for role, g in (("X", panel.group("x")), ("Y", panel.group("y"))):
+                    valid = [t for t in (g.ticks if g else [])
+                             if t.value is not None and t.value == t.value]
+                    if g is None or len(valid) < 2:
+                        label = panel.label or chr(ord('a') + i)
+                        reasons.append(f"子图 {label} 的 {role} 轴"
+                                       f"（{'未检出' if g is None else '刻度不足'}）")
+            if not reasons:
+                return
+            from PySide6.QtWidgets import QMessageBox
+            ret = QMessageBox.question(
+                self, "需要手动定标",
+                "以下轴无法自动定标：\n  " + "\n  ".join(reasons[:4]) +
+                "\n\n常见原因：位图小字标签 OCR 读不到。\n"
+                "手动定标只需在图上点 2 个刻度位置并输入数值即可建轴。\n\n"
+                "是否现在进入手动定标？",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+            if ret != QMessageBox.Yes:
+                return
+            self._switch_stage("axis")
+            panel = target.panels[0]
+            self._active_panel_index = 0
+            self.axis_page.load_panel(target, panel)
+            self.axis_page.btn_add_tick.setChecked(True)
+            self.statusBar().showMessage(
+                "手动定标模式：点击图中刻度位置 → 输入数值；两个刻度即可建轴，"
+                "完成后到取点页可「图上添加点」", 10000)
+        except Exception:
+            pass
 
     def _ask_figure_identity(self, target: ExtractionTarget) -> None:
         """【E4】图号未确认 → 登记表下拉选择（同页候选 + 全文档候选）。"""

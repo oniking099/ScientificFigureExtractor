@@ -167,21 +167,52 @@ class WorkbenchEngine:
                 _panel_label_grid(_pitems_probe or [], image.shape[1], image.shape[0]))
         except Exception:
             has_label_grid = False
+        # 【位图多子图证据】框内 ≥2 张大嵌入位图（提前算：早退判断+柱保护
+        # 让位共用——Bhatia p5 型位图条带布局的切分铁证）
+        _bitmap_multi = bool(self._large_bitmap_rects(target))
+
         if axis_detection.x_axis_y is None:
             # 【M4-2】多子图整图框选时轴检测常失败（共享轴只在底行/左列，
             # 整图无通长 X 轴线）——此前直接单 panel 早退，r3x3 档全灭的
             # 真根因。panel 标签网格证据（(a)(b)(c)…）存在时继续走切分
             # 流程（切出的子图各自局部建轴），无标签才维持早退。
-            if not has_label_grid:
+            if not has_label_grid and not _bitmap_multi:
                 target.panels = [Panel(label="main", bbox_analysis=(0, 0, image.shape[1], image.shape[0]))]
                 target.panels[0].warnings.append({"code": "AXIS_NOT_FOUND", "level": "WARNING",
                                                   "message": "未检测到坐标轴（可人工框选更精确区域重试）"})
                 return target
 
         # Panel：先尝试子图切割；单图则整幅为一个 panel
+        region_full = BBox(0, 0, image.shape[1], image.shape[0])
+        sub_regions = [region_full]
+        _bitmap_regions: list = []   # 位图矩形切分区（这些 panel 是真子图）
+        # 【位图矩形切分】出版商常把多子图各自嵌成一张位图（Bhatia p5 型：
+        # 3 条位图带夹文本层图注——空白谷被图注挡死、标签只有 (a)(b)(c) 3 个
+        # 不够 4 个门槛）。位图 rect 本身是最强切分证据：框内 ≥2 张大位图
+        # （各 ≥15% 框面积、互不重叠）→ 沿位图边界切
+        try:
+            if len(sub_regions) <= 1 and not getattr(target, "no_split", False):
+                kept = self._large_bitmap_rects(target)
+                if kept:
+                    scale = target.transform.scale if target.transform else 4.0
+                    clip = (target.transform.clip_pt or target.transform.bbox_pt)                         if target.transform else (target.bbox_pt[0], target.bbox_pt[1])
+                    regions = []
+                    for ix1, iy1, ix2, iy2 in sorted(kept, key=lambda r: (r[1], r[0])):
+                        regions.append(BBox(
+                            x1=max(0.0, (ix1 - clip[0]) * scale),
+                            y1=max(0.0, (iy1 - clip[1]) * scale),
+                            x2=min(image.shape[1], (ix2 - clip[0]) * scale),
+                            y2=min(image.shape[0], (iy2 - clip[1]) * scale)))
+                    if all(r.width > 40 and r.height > 30 for r in regions):
+                        sub_regions = regions
+                        grid_used = True
+                        _bitmap_regions = list(regions)
+                        logger.info("位图矩形切分：%d 张嵌入图", len(regions))
+        except Exception:
+            logger.exception("位图矩形切分失败，回退空白切分")
+
         from ..charts.multipanel_parser import detect_panel_labels, split_panels_by_whitespace
 
-        region_full = BBox(0, 0, image.shape[1], image.shape[0])
         labels = detect_panel_labels(items)
         # 【方案 1 备注】marker 分布带切分（_split_plot_bands，未接线）曾试作
         # 前置层：Alonso 2×2 稳，但合成图两系列 y 分离被腰斩、Chaudhary 密集
@@ -203,7 +234,7 @@ class WorkbenchEngine:
         except Exception:
             _bar_struct = False
         _is_bar_like = self._count_vector_bars(target) >= 3 or _bar_struct
-        bar_layout = (_is_bar_like and not has_label_grid)             or getattr(target, "no_split", False)
+        bar_layout = (_is_bar_like and not has_label_grid and not _bitmap_multi)             or getattr(target, "no_split", False)
         if bar_layout:
             sub_regions = [region_full]
             grid_used = True   # 跳过下方 grid 与列切分
@@ -220,7 +251,9 @@ class WorkbenchEngine:
             except Exception:
                 sub_regions = [region_full]
                 grid_used = True
-        else:
+        elif len(sub_regions) <= 1:
+            # 【位图矩形切分】已在上方出区时不重切（else 无条件覆盖曾把
+            # 位图 2 区打回单区——Bhatia 实测三连覆盖坑）
             sub_regions = split_panels_by_whitespace(image, region_full)
             grid_used = False
         # 【V3-M4 复接（带轴重复校验）】兜底位：旧链 whitespace/grid 切分
@@ -262,7 +295,8 @@ class WorkbenchEngine:
         # 【切分纪律】有几个子图就几个 panel：先剔除图例行/空白带碎片
         # （无点且所有轴组 0 刻度），再跑共享轴继承——顺序不能反（先继承
         # 会给碎片灌入刻度，碎片就滤不掉了）
-        panels = self._drop_fragment_panels(target, panels)
+        panels = self._drop_fragment_panels(target, panels,
+                                            keep_bboxes=_bitmap_regions)
         # 【P3/P6】共享轴网格继承：同列 X（标签在底行/中缝）+ 同行 Y（标签
         # 在首列）；继承成功且尚无点的 panel 立即重跑取点
         panels = self._inherit_and_refill(target, panels, image)
@@ -277,13 +311,15 @@ class WorkbenchEngine:
                     # 【修复】fallback 切出的 panel 同样：先滤碎片再继承——
                     # 含图例/图名的框选第一轮失败走 fallback 时，下排 X 的
                     # 继承此前被整体跳过（用户实测"只能定标 Y"即此）
-                    alt_panels = self._drop_fragment_panels(target, alt_panels)
+                    alt_panels = self._drop_fragment_panels(
+                        target, alt_panels, keep_bboxes=_bitmap_regions)
                     panels = self._inherit_and_refill(target, alt_panels, image)
         target.panels = panels
         target.selected_panel_ids = [p.panel_id for p in target.panels]
         return target
 
-    def _drop_fragment_panels(self, target, panels: list) -> list:
+    def _drop_fragment_panels(self, target, panels: list,
+                              keep_bboxes: list | None = None) -> list:
         """剔除切分碎片（图例行/空白带被当独立行）：无数据点、所有轴组
         0 刻度、且是窄条（h/w 或 w/h < 0.35——全宽横带/全高竖条是切分
         碎片的形状特征；真子图近似方形）。首取双失败的方形 panel 是真子图，
@@ -292,6 +328,17 @@ class WorkbenchEngine:
             return panels
 
         def is_fragment(p) -> bool:
+            # 【位图矩形豁免】位图切分区内的 panel 是定义上的真子图
+            # （嵌入图片边界=铁证），不进窄条碎片判据（Bhatia 位图横条
+            # 宽高比 0.31 曾被误删）
+            for kb in keep_bboxes or []:
+                kx1, ky1, kx2, ky2 = kb.x1, kb.y1, kb.x2, kb.y2
+                px1, py1, px2, py2 = p.bbox_analysis
+                ix = max(0.0, min(px2, kx2) - max(px1, kx1))
+                iy = max(0.0, min(py2, ky2) - max(py1, ky1))
+                pa = max((px2 - px1) * (py2 - py1), 1e-6)
+                if ix * iy > 0.5 * pa:
+                    return False
             if any(s.points for s in p.series):
                 return False
             if any(len(g.ticks) > 0 for g in p.axis_groups):
@@ -314,7 +361,31 @@ class WorkbenchEngine:
             for panel in panels:
                 if not any(s.points for s in panel.series):
                     self._reextract_panel(target, panel, image)
-        empty = [p for p in panels if not any(s.points for s in p.series)
+        # 【位图矩形豁免】位图切分区 panel 是真子图（嵌入图边界铁证），
+        # 无点保留待人工（Bhatia 第二条带曾在此被删）
+        keep_rects = []
+        try:
+            tr = target.transform
+            for ix1, iy1, ix2, iy2 in self._large_bitmap_rects(target):
+                clip = (tr.clip_pt or tr.bbox_pt) if tr else target.bbox_pt[:2]
+                sc = tr.scale if tr else 4.0
+                keep_rects.append((max(0, (ix1-clip[0])*sc), max(0, (iy1-clip[1])*sc),
+                                   (ix2-clip[0])*sc, (iy2-clip[1])*sc))
+        except Exception:
+            keep_rects = []
+
+        def _in_keep(p):
+            px1, py1, px2, py2 = p.bbox_analysis
+            pa = max((px2-px1)*(py2-py1), 1e-6)
+            for kx1, ky1, kx2, ky2 in keep_rects:
+                ix = max(0.0, min(px2, kx2)-max(px1, kx1))
+                iy = max(0.0, min(py2, ky2)-max(py1, ky1))
+                if ix*iy > 0.5*pa:
+                    return True
+            return False
+
+        empty = [p for p in panels if not _in_keep(p)
+                 and not any(s.points for s in p.series)
                  and p.axis_groups]      # 有轴组（含继承）仍无点=文字/空白块
         if empty and len(empty) < len(panels):
             labels = ", ".join(p.label or "?" for p in empty)
@@ -1268,6 +1339,39 @@ class WorkbenchEngine:
             entries.extend({"panel": panel.label, "text": m.text.strip()}
                            for m in marks)
             schema.error_notation["significance_marks"] = entries
+
+    def _large_bitmap_rects(self, target) -> list[tuple]:
+        """框内 ≥2 张大嵌入位图的 PDF 坐标 rect（多子图铁证——Bhatia p5 型
+        位图条带布局）。返回 [] = 无此证据。"""
+        try:
+            _doc = getattr(self.document, "_doc", None)
+            if _doc is None or target is None:
+                return []
+            bx1, by1, bx2, by2 = target.bbox_pt
+            frame_area = max((bx2 - bx1) * (by2 - by1), 1.0)
+            imgs = []
+            for info in _doc[target.page_no - 1].get_image_info():
+                b = info.get("bbox")
+                if not b:
+                    continue
+                ix1, iy1, ix2, iy2 = b
+                ox = max(0.0, min(ix2, bx2) - max(ix1, bx1))
+                oy = max(0.0, min(iy2, by2) - max(iy1, by1))
+                inter = ox * oy
+                if inter < 0.6 * max((ix2 - ix1) * (iy2 - iy1), 1e-6):
+                    continue
+                if inter < 0.15 * frame_area:
+                    continue
+                imgs.append((ix1, iy1, ix2, iy2))
+            imgs.sort(key=lambda r: (r[2] - r[0]) * (r[3] - r[1]), reverse=True)
+            kept = []
+            for r in imgs:
+                if all(not (r[0] < k[2] and k[0] < r[2] and r[1] < k[3] and k[1] < r[3])
+                       for k in kept):
+                    kept.append(r)
+            return kept if len(kept) in (2, 3, 4) else []
+        except Exception:
+            return []
 
     def _count_vector_bars(self, target) -> int:
         """【P4】框内矢量柱计数（填充矩形签名，与 _try_vector_bars 同判据）

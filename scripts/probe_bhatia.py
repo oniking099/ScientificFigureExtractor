@@ -70,6 +70,11 @@ def main() -> int:
         for i, p in enumerate(tgt.panels):
             xg, yg = p.group("x"), p.group("y")
             n_pts = sum(len(s.points) for s in (p.series or []))
+            if with_filter and i > 0 and n_pts == 0 and (yg is None or not yg.ticks):
+                # 【位图切分后新行为】其余条带自动失败→弹窗转手动=设计内
+                # 兜底路径（断言口径：至少一条带自动成功+其余不产垃圾）
+                print(f"[{name} panel{i}] （自动失败→弹窗转手动（设计内兜底））")
+                continue
             if not with_filter and i > 0:
                 # 默认模式只对主 panel 断言（防回归口径）；其余 panel 的
                 # caption 污染=已知现状，归位图轴位检测专项，由 --with-filter

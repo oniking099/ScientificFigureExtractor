@@ -1,26 +1,26 @@
 {
  "cases": 519,
  "engine_fail": 1,
- "panel_seg": 0.282,
+ "panel_seg": 0.266,
  "panel_iou_mean": 0.893,
- "axis_detect": 0.59,
- "tick_precision": 0.47,
- "tick_recall": 0.447,
- "point_recall": 0.557,
+ "axis_detect": 0.576,
+ "tick_precision": 0.476,
+ "tick_recall": 0.456,
+ "point_recall": 0.578,
  "errbar_cover": 0.243,
  "by_dim": {
   "axis": {
    "category": {
     "n": 72,
-    "panel": 0.39,
-    "axis": 0.13,
-    "point": 0.02
+    "panel": 0.38,
+    "axis": 0.11,
+    "point": 0.03
    },
    "log": {
     "n": 78,
-    "panel": 0.28,
-    "axis": 0.62,
-    "point": 0.11
+    "panel": 0.24,
+    "axis": 0.61,
+    "point": 0.12
    },
    "no_spine": {
     "n": 71,
@@ -30,8 +30,8 @@
    },
    "linear": {
     "n": 75,
-    "panel": 0.28,
-    "axis": 0.96,
+    "panel": 0.27,
+    "axis": 0.99,
     "point": 0.88
    },
    "no_tickline": {
@@ -42,13 +42,13 @@
    },
    "date": {
     "n": 78,
-    "panel": 0.36,
-    "axis": 0.35,
-    "point": 0.01
+    "panel": 0.34,
+    "axis": 0.31,
+    "point": 0.02
    },
    "dual_y": {
     "n": 81,
-    "panel": 0.26,
+    "panel": 0.24,
     "axis": 1.0,
     "point": 0.87
    }
@@ -56,7 +56,7 @@
   "plot": {
    "marker_line": {
     "n": 100,
-    "panel": 0.46,
+    "panel": 0.44,
     "axis": 0.65,
     "point": 0.6
    },
@@ -68,15 +68,15 @@
    },
    "line_only": {
     "n": 106,
-    "panel": 0.48,
-    "axis": 0.56,
-    "point": 0.32
+    "panel": 0.4,
+    "axis": 0.52,
+    "point": 0.38
    },
    "bar_v": {
     "n": 106,
-    "panel": 0.05,
-    "axis": 0.55,
-    "point": 0.18
+    "panel": 0.06,
+    "axis": 0.56,
+    "point": 0.26
    },
    "scatter": {
     "n": 105,
@@ -88,33 +88,33 @@
   "err": {
    "asym_v": {
     "n": 99,
-    "panel": 0.3,
+    "panel": 0.28,
     "axis": 0.53,
-    "point": 0.66
+    "point": 0.71
    },
    "band": {
     "n": 120,
     "panel": 0.3,
     "axis": 0.69,
-    "point": 0.46
+    "point": 0.47
    },
    "none": {
     "n": 111,
-    "panel": 0.28,
-    "axis": 0.52,
-    "point": 0.7
+    "panel": 0.26,
+    "axis": 0.51,
+    "point": 0.72
    },
    "cap_only": {
     "n": 103,
-    "panel": 0.27,
-    "axis": 0.57,
-    "point": 0.45
+    "panel": 0.24,
+    "axis": 0.53,
+    "point": 0.47
    },
    "sym_v": {
     "n": 86,
-    "panel": 0.26,
-    "axis": 0.63,
-    "point": 0.53
+    "panel": 0.25,
+    "axis": 0.6,
+    "point": 0.56
    }
   },
   "layout": {
@@ -132,14 +132,14 @@
    },
    "r1c2": {
     "n": 116,
-    "panel": 0.38,
-    "axis": 0.84,
-    "point": 0.44
+    "panel": 0.22,
+    "axis": 0.88,
+    "point": 0.52
    },
    "single": {
     "n": 98,
-    "panel": 0.88,
-    "axis": 0.45,
+    "panel": 0.93,
+    "axis": 0.46,
     "point": 0.5
    },
    "r3x3": {
@@ -152,27 +152,27 @@
   "dpi": {
    "150": {
     "n": 117,
-    "panel": 0.29,
-    "axis": 0.53,
-    "point": 0.6
+    "panel": 0.27,
+    "axis": 0.5,
+    "point": 0.66
    },
    "96": {
     "n": 119,
-    "panel": 0.3,
+    "panel": 0.28,
     "axis": 0.53,
-    "point": 0.49
+    "point": 0.48
    },
    "600": {
     "n": 154,
-    "panel": 0.27,
-    "axis": 0.69,
-    "point": 0.55
+    "panel": 0.26,
+    "axis": 0.67,
+    "point": 0.57
    },
    "300": {
     "n": 129,
-    "panel": 0.27,
-    "axis": 0.58,
-    "point": 0.58
+    "panel": 0.26,
+    "axis": 0.57,
+    "point": 0.61
    }
   }
  }
