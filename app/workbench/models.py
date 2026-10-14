@@ -86,6 +86,7 @@ class ExtractionTarget:
     table_header_rows: int = 1             # 【T2】表头行数
     chart_type: str = "unknown"
     no_split: bool = False                 # 【M4】两级框选禁止条款：用户声明"这是子图"——跳过再切分
+    semantic_report: Optional[dict] = None  # 【M7】LLM 语义介入差异报告留痕
     created_at: float = field(default_factory=time.time)
 
     def to_dict(self) -> dict:
@@ -107,6 +108,7 @@ class ExtractionTarget:
             "table_cells": self.table_cells,
             "table_header_rows": self.table_header_rows,
             "no_split": self.no_split,
+            "semantic_report": self.semantic_report,
             "created_at": self.created_at,
         }
 
@@ -134,6 +136,7 @@ class ExtractionTarget:
             table_cells=data.get("table_cells", []),
             table_header_rows=data.get("table_header_rows", 1),
             no_split=bool(data.get("no_split", False)),
+            semantic_report=data.get("semantic_report"),
             created_at=data.get("created_at", time.time()),
         )
         target.panels = [Panel.from_dict(p) for p in data.get("panels", [])]

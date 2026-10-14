@@ -259,6 +259,43 @@ class WorkbenchWindow(QMainWindow):
 
     # ------------------------------------------------------------------ 目标
 
+    def _build_semantic_injections(self):
+        """【M7】按当前 LLM 配置构造语义注入（未配置返回 (None, None)）。"""
+        try:
+            from app.semantics.word_filter import make_word_row_filter
+            from app.semantics.ocr_fix import make_ocr_fix_filter
+            from app.semantics.layout_hint import make_layout_hint
+            from app.semantics.llm_resolver import LLMResolver
+            from app.semantics.semantic_layer import SemanticReport
+
+            llm_cfg = None
+            try:
+                llm_cfg = dict(self._ctx.config.get("llm") or {})
+            except Exception:
+                llm_cfg = None
+            if not llm_cfg:
+                return None, None
+            probe = LLMResolver.from_config(llm_cfg)
+            if not probe.enabled:
+                return None, None
+            report = SemanticReport()
+            sink = []
+
+            def _combined(items):
+                f_ocr = make_ocr_fix_filter(llm_cfg, report, sink)
+                if f_ocr is not None:
+                    items = f_ocr(items)
+                f_row = make_word_row_filter(llm_cfg, report, sink)
+                if f_row is not None:
+                    items = f_row(items)
+                return items
+
+            self._pending_semantic_report = report
+            self._pending_semantic_warnings = sink
+            return _combined, make_layout_hint(llm_cfg, report, sink)
+        except Exception:
+            return None, None
+
     def _on_manual_target(self, target: ExtractionTarget) -> None:
         """人工框选入口（第四节：只处理框选区域，不做整页自动发现）。"""
         self._analyze_and_register(target, manual=True)
@@ -279,10 +316,25 @@ class WorkbenchWindow(QMainWindow):
     def _analyze_and_register(self, target: ExtractionTarget, *, manual: bool) -> None:
         """高 DPI 重渲染 + 分析 + 进入纯目标模式（第五节）。"""
         try:
-            self._engine.analyze_target(target)
+            # [M7 GUI] LLM 语义注入（词行分类/OCR 连读/布局方向）：未配置→None
+            semantic_filter, layout_hint = self._build_semantic_injections()
+            self._engine.analyze_target(target,
+                                        semantic_filter=semantic_filter,
+                                        layout_hint=layout_hint)
         except Exception as exc:
             QMessageBox.warning(self, "目标分析失败", f"{exc}\n可尝试更精确地框选。")
             return
+        rep = getattr(self, "_pending_semantic_report", None)
+        if rep is not None:
+            try:
+                target.semantic_report = rep.to_dict()
+            except Exception:
+                pass
+            self._pending_semantic_report = None
+        for warn in getattr(self, "_pending_semantic_warnings", []) or []:
+            if target.panels:
+                target.panels[0].warnings.append(warn)
+        self._pending_semantic_warnings = []
         self._apply_llm_semantics(target)   # 可选语义增强（失败不影响结果）
         self._build_target_schema(target)   # 【E3↑】语义结构（规则即时+LLM 后台）
         if manual and not target.figure_no:
