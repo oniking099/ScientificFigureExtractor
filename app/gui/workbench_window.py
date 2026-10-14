@@ -97,11 +97,13 @@ class WorkbenchFlowBar(FlowGuideBar):
 
 class WorkbenchWindow(QMainWindow):
     _llm_semantics_ready = Signal(object, dict)   # 后台 LLM 完成 → GUI 线程应用
+    _bg_semantics_ready = Signal(object)          # 【事故修复】后台语义升级完成 → 刷新当前页
 
     def __init__(self, context: AppContext, document_path: str = "") -> None:
         super().__init__()
         self._ctx = context
         self._llm_semantics_ready.connect(self._on_llm_semantics_ready)
+        self._bg_semantics_ready.connect(self._on_bg_semantics_ready)
         self._document: Optional[Document] = None
         self._engine = WorkbenchEngine(
             ocr_provider=_ocr_provider_factory(context),
@@ -300,6 +302,100 @@ class WorkbenchWindow(QMainWindow):
         except Exception:
             return None, None
 
+    def _start_bg_semantics(self, target: ExtractionTarget) -> None:
+        """【事故修复架构】后台 LLM 语义：词行分类（发现污染词→带过滤器
+        重分析升级）+ 参数域过滤。全程后台线程绝不阻塞 UI；完成经信号回
+        GUI 刷新；目标已删除/切换则丢弃。"""
+        import threading
+
+        try:
+            llm_cfg = dict(self._ctx.config.get("llm") or {})
+        except Exception:
+            return
+        from app.semantics.llm_resolver import LLMResolver
+        try:
+            if not llm_cfg or not LLMResolver.from_config(llm_cfg).enabled:
+                return
+        except Exception:
+            return
+        if target.kind == "table":
+            return
+
+        def _tick_signature(t):
+            try:
+                return [(len(p.axis_groups),
+                         tuple((g.role, len(g.ticks)) for g in p.axis_groups))
+                        for p in t.panels]
+            except Exception:
+                return None
+
+        def _user_edited(before, t):
+            return before is not None and _tick_signature(t) != before
+
+        def _worker():
+            try:
+                from app.semantics.word_filter import (SemanticReport,
+                                                       cluster_word_rows,
+                                                       make_word_row_filter)
+                from app.semantics.semantic_layer import run_semantic_task
+                image = self._engine.get_analysis_image(target)
+                if image is None:
+                    return
+                sig0 = _tick_signature(target)   # 用户编辑守卫快照
+                items = self._engine._pdf_text_items(
+                    target, 0, 0, image.shape[1], image.shape[0])
+                rows = cluster_word_rows(items or [])
+                payload_rows = [[(it.text or "").strip() for it in row]
+                                for row in rows]
+                rep = SemanticReport()
+                res = run_semantic_task(
+                    "word_row_classify", {"rows": payload_rows}, llm_cfg, rep)
+                dirty = bool(res.ok and any(
+                    r in ("caption", "body_text", "junk")
+                    for r in res.data["rows"]))
+                if not res.ok:
+                    self.statusBar().showMessage(
+                        f"LLM 词行分类未生效（{res.error[:60]}）——保持规则结果", 6000)
+                # 【次序修复】重分析在前（会重建 panels），标注类在后防冲掉
+                self._engine._llm_config_provider = lambda: llm_cfg
+                if dirty and not _user_edited(sig0, target):
+                    flt = make_word_row_filter(llm_cfg, rep)
+                    try:
+                        self._engine.analyze_target(target, semantic_filter=flt)
+                        self.statusBar().showMessage(
+                            "LLM 语义升级完成（图注/噪声词已从定标剔除）", 6000)
+                    except Exception:
+                        pass
+                elif dirty and _user_edited(sig0, target):
+                    self.statusBar().showMessage(
+                        "检测到你已手动编辑定标——跳过 LLM 重分析，以你的修改为准", 8000)
+                # 参数域标注 + 误差判型守卫（后台，只标注/清误差不改定标）
+                for panel in target.panels:
+                    try:
+                        self._engine._metric_domain_filter(panel, target)
+                    except Exception:
+                        pass
+                try:
+                    self._engine.apply_error_form_guard(target)
+                except Exception:
+                    pass
+                self._bg_semantics_ready.emit(target)
+            except Exception:
+                pass  # 后台失败=保持规则结果
+
+        self.statusBar().showMessage("LLM 语义后台分析中（不阻塞操作）…", 4000)
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_bg_semantics_ready(self, target) -> None:
+        """GUI 线程：后台语义完成后刷新（目标仍是当前活动目标才刷新）。"""
+        try:
+            if target is not getattr(self, "_active_target", None):
+                return
+            self._enter_panel_stage()
+            self._refresh_problems()
+        except Exception:
+            pass
+
     def _merge_continued_table(self, target) -> None:
         """【批2·项5】续接表格合并：找主表格目标 → 列结构对齐 → cells
         并回主目标、续段目标标记 merged_into（不重复进导出）。"""
@@ -351,15 +447,16 @@ class WorkbenchWindow(QMainWindow):
 
     def _analyze_and_register(self, target: ExtractionTarget, *, manual: bool) -> None:
         """高 DPI 重渲染 + 分析 + 进入纯目标模式（第五节）。"""
+        # 【事故修复 2026-10-13】分析主路径零 LLM：同步注入被真 Key 实测冻结
+        # 主线程 206 秒（deepseek-flash 推理型，8 调用 6 超时）——用户"换文献
+        # 框选卡死"根因。语义全部转后台（_start_bg_semantics）：先秒级出规则
+        # 结果，后台完成后若发现图注/噪声词污染 → 带过滤器自动重分析升级
         try:
-            # [M7 GUI] LLM 语义注入（词行分类/OCR 连读/布局方向）：未配置→None
-            semantic_filter, layout_hint = self._build_semantic_injections()
-            self._engine.analyze_target(target,
-                                        semantic_filter=semantic_filter,
-                                        layout_hint=layout_hint)
+            self._engine.analyze_target(target)
         except Exception as exc:
             QMessageBox.warning(self, "目标分析失败", f"{exc}\n可尝试更精确地框选。")
             return
+        self._start_bg_semantics(target)
         rep = getattr(self, "_pending_semantic_report", None)
         if rep is not None:
             try:

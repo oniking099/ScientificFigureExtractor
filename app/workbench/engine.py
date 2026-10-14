@@ -541,33 +541,7 @@ class WorkbenchEngine:
         markers = markers
         if len(markers) < 2:
             return False
-        # 【批2·项3】误差画法类型前置判定（LLM 可用时）：unconventional
-        # （星号族/锯齿等非常规）→ 提前说人话+跳过硬取（误差列留空），
-        # 绝不把不支持形态凑成数值；LLM off/失败 → 现状（几何提取）
-        _error_form = None
-        try:
-            _cfgp = getattr(self, "_llm_config_provider", None)
-            _lcfg = _cfgp() if _cfgp else None
-            if _lcfg:
-                from ..semantics.semantic_layer import run_semantic_task
-                _stars = sum(1 for i in panel_items
-                             if (i.text or "").strip().startswith("*"))
-                _res = run_semantic_task("error_form_classify", {
-                    "visual": {"star_words": _stars},
-                    "caption": (target.caption if target is not None else "")[:300],
-                }, _lcfg)
-                if _res.ok:
-                    _error_form = _res.data["form"]
-                    if _error_form == "unconventional":
-                        panel.warnings.append({
-                            "code": "ERROR_FORM_UNSUPPORTED", "level": "WARNING",
-                            "message": f"本图误差画法非常规（{_res.data['note']}）——"
-                                       f"误差列将留空，请人工核对"})
-
-        except Exception:
-            _error_form = None
-
-        # 【E1】矢量误差棒（断线横杠式在矢量层无断线）：茎签名提取 + 按 x
+  # 【E1】矢量误差棒（断线横杠式在矢量层无断线）：茎签名提取 + 按 x
         # 配对 → error_pixel_upper/lower → recalc 自动换算 ±sd（-sd 列数据）
         from ..markers.vector_errorbars import (attach_errorbars,
                                                  errorbar_pixel_fields,
@@ -576,8 +550,9 @@ class WorkbenchEngine:
             errorbars = extract_pdf_errorbars(page, target.transform, panel.bbox_analysis)
         except Exception:
             errorbars = []
-        if _error_form == "unconventional":
-            errorbars = []   # 【批2·项3】不支持画法：跳过硬取，误差留空不凑数
+        # 【事故修复】误差判型已移后台 apply_error_form_guard——同步路径
+        # _error_form 悬空引用曾致全部 PANEL_ANALYSIS_FAILED（pytest 绿但
+        # 真实 OCR 路径崩；教训：删块必须 grep 引用）
         bar_map = attach_errorbars(markers, errorbars) if errorbars else {}
         # 【M6】横误差（X 方向）：水平茎提取+marker 锚定——像素留痕在
         # extra（字段/导出联动归 M7 表头语义阶段统一定）
@@ -1171,9 +1146,42 @@ class WorkbenchEngine:
             self._points_from_line(raw, panel, ctx, sx1, sy1)
             self._mark_significance(panel, target, panel_items)
             self._postprocess_points(panel)
-            self._metric_domain_filter(panel, target)
             return True
         return False
+
+    def apply_error_form_guard(self, target) -> None:
+        """【事故修复重定位】误差判型（后台线程调用）：unconventional 画法
+        → 清空误差字段+WARNING（绝不硬凑数值）。"""
+        try:
+            _cfgp = getattr(self, "_llm_config_provider", None)
+            _lcfg = _cfgp() if _cfgp else None
+            if not _lcfg or not target or not target.panels:
+                return
+            from ..semantics.semantic_layer import run_semantic_task
+            for panel in target.panels:
+                if not panel.series:
+                    continue
+                _stars = sum(1 for s_ in panel.series for p_ in s_.points
+                             if str(p_.extra.get("marker_shape", "")).startswith("star"))
+                _res = run_semantic_task("error_form_classify", {
+                    "visual": {"star_markers": _stars},
+                    "caption": (getattr(target, "caption", "") or "")[:300],
+                }, _lcfg)
+                if _res.ok and _res.data["form"] == "unconventional":
+                    cleared = 0
+                    for s_ in panel.series:
+                        for p_ in s_.points:
+                            if p_.error is not None or p_.error_upper is not None                                     or p_.error_lower is not None:
+                                p_.error = p_.error_upper = p_.error_lower = None
+                                p_.extra.pop("errorbar_source", None)
+                                cleared += 1
+                    if cleared:
+                        panel.warnings.append({
+                            "code": "ERROR_FORM_UNSUPPORTED", "level": "WARNING",
+                            "message": f"本图误差画法非常规（{_res.data['note']}）——"
+                                       f"{cleared} 点误差已清空，请人工核对"})
+        except Exception:
+            return
 
     def _metric_domain_filter(self, panel, target) -> None:
         """【批2·项4】参数域过滤：LLM 判定系列是否为目标科研参数（对照

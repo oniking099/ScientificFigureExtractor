@@ -151,26 +151,45 @@ def _classify_word_rows(resolver, payload: dict) -> dict:
     rows = payload.get("rows") or []
     if not rows:
         return {"rows": [], "notes": "空输入"}
-    prompt = (
-        "你是科研图表解析助手。下面是 PDF 图表区域内 OCR/文本层读出的词行"
-        "（每行一个 JSON 数组，按阅读顺序）。请判断每行的角色，只能从这些"
-        "里选：tick=坐标轴刻度标签行/列, caption=图注句子, legend=图例说明,"
-        "body_text=正文或无关文字, junk=噪声。只输出 JSON："
-        '{"rows":[{"i":0,"role":"tick"},...]}，不要输出任何数值或坐标。\n'
-        + json.dumps(rows, ensure_ascii=False)
-    )
-    out = resolver._chat_json(prompt)
-    if not isinstance(out, dict) or "rows" not in out:
-        raise RuntimeError(f"LLM 返回结构不合法: {str(out)[:120]}")
-    roles = []
-    for item in out["rows"]:
-        role = str(item.get("role", "junk"))
-        if role not in {"tick", "caption", "legend", "body_text", "junk"}:
-            role = "junk"
-        roles.append(role)
-    if len(roles) != len(rows):
-        raise RuntimeError(f"LLM 行数不符（{len(roles)}/{len(rows)}）")
-    return {"rows": roles, "notes": ""}
+    # 【事故修复】只送含字母词的行（纯数字刻度行直接 tick 不问）——
+    # 全量行送推理模型曾致输出超限 JSON 截断；行号制输出防错位
+    import re as _re2
+
+    _alpha = _re2.compile(r"[A-Za-z一-鿿]")
+    ask_idx = [i for i, row in enumerate(rows)
+               if any(_alpha.search(str(w)) for w in row)]
+    roles = ["tick"] * len(rows)
+    if not ask_idx:
+        return {"rows": roles, "notes": "全部数值行，无需判定"}
+    # 【事故修复 2】分批 8 行/请求：全量行一次请求推理型模型会超
+    # max_tokens（推理+输出）→ JSON 截断 None；小载荷实测 stop+合法
+    filled = 0
+    for start in range(0, len(ask_idx), 8):
+        batch = ask_idx[start:start + 8]
+        prompt = (
+            "你是科研图表解析助手。下面是 PDF 图表区域内读出的词行。判断每行"
+            "角色，只能从这些里选：tick=坐标轴刻度标签, caption=图注句子, "
+            "legend=图例说明, body_text=正文/无关文字, junk=噪声。只输出 JSON："
+            '{"rows":[{"i":行号,"role":"..."},...]}，i 用输入里给的行号。\n'
+            + json.dumps([{"i": i, "words": rows[i]} for i in batch],
+                         ensure_ascii=False)
+        )
+        out = resolver._chat_json(prompt)
+        if not isinstance(out, dict) or "rows" not in out:
+            continue   # 单批失败跳过（该批保持 tick 默认，不整体崩）
+        for item in out["rows"]:
+            try:
+                i = int(item.get("i", -1))
+            except (TypeError, ValueError):
+                continue
+            if i in batch:
+                role = str(item.get("role", "tick"))
+                roles[i] = role if role in {"tick", "caption", "legend",
+                                            "body_text", "junk"} else "tick"
+                filled += 1
+    if filled == 0:
+        raise RuntimeError("LLM 未返回任何有效行号")
+    return {"rows": roles, "notes": f"判定 {filled}/{len(ask_idx)} 行（分批）"}
 
 
 @semantic_task("ocr_disambiguate",

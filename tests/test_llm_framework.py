@@ -76,8 +76,27 @@ def test_resolver_call_exception_degrades(monkeypatch):
     from app.semantics import llm_resolver as lr
     monkeypatch.setattr(lr.LLMResolver, "_chat_json", _boom)
     cfg = {"base_url": "https://api.example.com", "api_key": "k", "model": "m", "enabled": True}
-    res = run_semantic_task("word_row_classify", {"rows": [["1"]]}, llm_config=cfg)
+    # 含字母词的行才会触发 LLM 调用（数值行预过滤直接 tick）
+    res = run_semantic_task("word_row_classify",
+                            {"rows": [["Fig", "caption"]]}, llm_config=cfg)
     assert res.ok is False and "TimeoutError" in res.error
+
+
+def test_numeric_only_rows_skip_llm(monkeypatch):
+    """纯数值行不触发 LLM（事故修复契约：预过滤）。"""
+    called = []
+
+    def _spy(self, prompt):
+        called.append(1)
+        return {"rows": []}
+
+    from app.semantics import llm_resolver as lr
+    monkeypatch.setattr(lr.LLMResolver, "_chat_json", _spy)
+    cfg = {"base_url": "https://api.example.com", "api_key": "k", "model": "m", "enabled": True}
+    res = run_semantic_task("word_row_classify",
+                            {"rows": [["1", "2"], ["3"]]}, llm_config=cfg)
+    assert res.ok and res.data["rows"] == ["tick", "tick"]
+    assert not called
 
 
 # ---------------------------------------------------------------- 差异报告
@@ -105,13 +124,13 @@ def test_builtin_word_row_classify_mock(monkeypatch):
     assert res.ok and res.data["rows"] == ["caption", "tick"]
 
 
-def test_builtin_row_count_mismatch_rejected(monkeypatch):
+def test_builtin_invalid_indices_rejected(monkeypatch):
     def _bad(self, prompt):
-        return {"rows": [{"i": 0, "role": "tick"}]}  # 少一行
+        return {"rows": [{"i": 99, "role": "tick"}]}  # 行号全无效
 
     from app.semantics import llm_resolver as lr
     monkeypatch.setattr(lr.LLMResolver, "_chat_json", _bad)
     cfg = {"base_url": "https://api.example.com", "api_key": "k", "model": "m", "enabled": True}
     res = run_semantic_task("word_row_classify",
                             {"rows": [["a"], ["b"]]}, llm_config=cfg)
-    assert res.ok is False and "行数不符" in res.error
+    assert res.ok is False and "有效行号" in res.error
