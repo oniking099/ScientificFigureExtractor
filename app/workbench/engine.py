@@ -193,11 +193,20 @@ class WorkbenchEngine:
         # 【M4 两级框选禁止条款】用户声明"这是子图"（no_split）——跳过
         # 空白/网格/标签/脊线全部切分，整框单 panel 直通（禁止对已声明
         # 子图的框选再做 Panel Detection）
-        bar_layout = (self._count_vector_bars(target) >= 8 and not has_label_grid)             or getattr(target, "no_split", False)
+        # 【批2·项1】柱结构证据（≥3 根宽度同质+底对齐+下半部——与数量无关，
+        # 替换 V2 的 ≥8 魔法数字：<8 柱无标签图曾掉进空白谷误切）
+        _bar_struct = False
+        try:
+            from ..charts.bar_structure import bar_structure_evidence
+            _bar_struct = bar_structure_evidence(image)
+        except Exception:
+            _bar_struct = False
+        _is_bar_like = self._count_vector_bars(target) >= 3 or _bar_struct
+        bar_layout = (_is_bar_like and not has_label_grid)             or getattr(target, "no_split", False)
         if bar_layout:
             sub_regions = [region_full]
             grid_used = True   # 跳过下方 grid 与列切分
-        elif self._count_vector_bars(target) >= 8 and has_label_grid:
+        elif _is_bar_like and has_label_grid:
             # 【M4-7】多子图柱图（标签证据豁免直通）：标签直通切分——空白
             # 切分会碎切柱间隙（connected+bar 实测 1→14 过切），标签切线是
             # 唯一可靠边界（每子图一个标签）
