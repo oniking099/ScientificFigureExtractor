@@ -2002,15 +2002,19 @@ class WorkbenchEngine:
         # 【#8 引擎侧】类别词赋索引值：'C0'/'Amb' 等非数值词 parse 为 NaN
         # 曾被下方过滤清空（category 档 X 组全灭的引擎真因）——按像素序
         # 赋 0..n-1（类别轴数学语义），refit 按索引值拟合
+        # 【V4 修复 2026-10-19】Tick 是 frozen 数据类——直接赋值抛
+        # FrozenInstanceError → 整 panel 分析失败 → Chaudhary 全图 0 panel
+        # 的 20 遍重复根因。改为 id 映射，不修改原对象。
         cat_ticks = [t for t in ticks if t.kind == "category"]
-        for i, t in enumerate(sorted(cat_ticks, key=lambda t: t.pixel)):
-            t.value = float(i)
-        # 【回滚记录 3】X 全年份组的年序数换算（timestamp→2017.0）曾接线：
-        # 二分实证它连锁破坏位图链（纯加法也致坏的实战案例）。归位图专项。
+        cat_idx = {id(t): float(i) for i, t in
+                   enumerate(sorted(cat_ticks, key=lambda t: t.pixel))}
         group.ticks = [
-            AxisTick(pixel=t.pixel, value=t.value, text=t.text, kind=t.kind,
+            AxisTick(pixel=t.pixel,
+                     value=cat_idx.get(id(t), t.value),
+                     text=t.text, kind=t.kind,
                      source="auto", confidence=t.confidence)
-            for t in ticks if not (t.kind == "category" and np.isnan(t.value))
+            for t in ticks
+            if not (t.kind == "category" and np.isnan(cat_idx.get(id(t), t.value)))
         ]
         if len(group.ticks) < 2:
             return None
