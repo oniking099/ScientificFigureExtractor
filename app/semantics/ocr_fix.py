@@ -86,16 +86,23 @@ def make_ocr_fix_filter(llm_config: Optional[dict],
             if not (1 < len(parts) <= 6):
                 continue  # 拆不出多词或拆太碎（异常输出）→ 放弃
             spans = _split_bbox(it, parts)
-            cls = type(it)
             new_words = []
             for text, (sx1, sx2) in zip(parts, spans):
-                w = cls.__new__(cls)
-                for attr in ("confidence", "source"):
-                    if hasattr(it, attr):
-                        setattr(w, attr, getattr(it, attr))
-                w.text = text
-                w.bbox = type(it.bbox)(
+                new_bbox = type(it.bbox)(
                     x1=sx1, y1=it.bbox.y1, x2=sx2, y2=it.bbox.y2)
+                # 【V4 修复】items 可能是 frozen 数据类——__new__+setattr
+                # 会抛 FrozenInstanceError。dataclasses.replace 是标准做法
+                import dataclasses as _dc
+                if _dc.is_dataclass(it):
+                    w = _dc.replace(it, text=text, bbox=new_bbox)
+                else:
+                    cls = type(it)
+                    w = cls.__new__(cls)
+                    for attr in ("confidence", "source"):
+                        if hasattr(it, attr):
+                            setattr(w, attr, getattr(it, attr))
+                    w.text = text
+                    w.bbox = new_bbox
                 new_words.append(w)
             replacements[id(it)] = new_words
         if not replacements:

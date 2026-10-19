@@ -368,6 +368,8 @@ def axis_ticks_rescue(target, panel: Panel, engine, llm_cfg: dict,
                 AxisTick(pixel=p, value=float(i), text=txt, kind="category",
                          source="vlm", confidence=0.8)
                 for i, (p, txt) in enumerate(cat_items)]
+            # 【V4 修复】必须 refit——否则 model_params 留空 → x_value 全零
+            engine.recalc.refit_axis_group(group)
             group.review_state = ReviewState.FORCED_REVIEW
             rescued.append(f"x 类别轴 {len(cat_items)} 标签")
             panel.warnings.append({

@@ -2245,10 +2245,16 @@ def _ordinalize_month_sequence(ticks):
     cnt = Counter(int(t.value) for t in months)
     if max(cnt.values()) < 2:
         return ticks
+    # 【V4 修复】Tick 是 frozen 数据类——用 id 映射代替直接赋值
+    # （与 engine:2007 同类 bug，深度审计补扫到此处）
     ordered = sorted(months, key=lambda t: t.pixel)
-    for index, t in enumerate(ordered):
-        t.value = float(index + 1)
-    return ticks
+    month_idx = {id(t): float(index + 1)
+                 for index, t in enumerate(ordered)}
+    import dataclasses as _dc
+    return [
+        _dc.replace(t, value=month_idx[id(t)]) if id(t) in month_idx else t
+        for t in ticks
+    ]
 
 
 def _infer_month_letters(ticks):

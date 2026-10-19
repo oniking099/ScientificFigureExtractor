@@ -136,13 +136,33 @@ def _normalize_pow10_run(ticks: list[Tick]) -> list[Tick]:
     gaps = [b - a for a, b in zip(pixels, pixels[1:])]
     if min(gaps, default=0) < 4 or (max(gaps) - min(gaps)) > max(3.0, 0.25 * min(gaps)):
         return ticks  # 像素非等距（非同一 log 轴刻度行）
-    for t, e in zip(order, exps):
-        t.value = float(10 ** e)
-        t.raw_text = f"10^{e}"
-        t.text = f"10^{e}"
-        t.kind = "pow10"
-        t.confidence = min(t.confidence, 0.85)
-    return ticks
+    # 【V4 修复】Tick 是 frozen 数据类——重建对象代替直接赋值
+    # （与 engine:2007 同类 bug，深度审计补扫到此处）
+    replaced = []
+    exp_map = {id(t): e for t, e in zip(order, exps)}
+    for t in ticks:
+        e = exp_map.get(id(t))
+        if e is not None:
+            replaced.append(type(t)(
+                pixel=t.pixel, value=float(10 ** e),
+                raw_text=f"10^{e}", text=f"10^{e}",
+                kind="pow10",
+                confidence=min(t.confidence, 0.85),
+                **{k: v for k, v in _tick_extra(t) if k not in
+                   ("pixel", "value", "raw_text", "text", "kind", "confidence")}))
+        else:
+            replaced.append(t)
+    return replaced
+
+
+def _tick_extra(t):
+    """安全取出 frozen Tick 的非核心字段（子类扩展字段透传）。"""
+    import dataclasses
+    if dataclasses.is_dataclass(t):
+        return {f.name: getattr(t, f.name) for f in dataclasses.fields(t)
+                if f.name not in ("pixel", "value", "raw_text", "text",
+                                   "kind", "confidence")}
+    return []
 
 
 def merge_multilevel_time_ticks(ticks: list[Tick]) -> list[Tick]:
