@@ -2,7 +2,7 @@
 title: V4 批次6：Phase 5 发版收口——开关总收+APP_VERSION V4+直接导出勾选+雷达基线+发版
 date: 2026-10-17
 project: ACP / ScientificFigureExtractor
-status: APPROVED   # 2026-10-17 用户"继续"（§十 第七步 / §七 Phase 5）
+status: DONE   # 2026-10-17 收口：385 exit 0；selftest 双 PASS；v3_gate 7 项 +0.000；commit fc3e11f + tag V4（push 阻于本机网络/代理不可达——本地留存待推）
 ---
 
 # 1. 目标

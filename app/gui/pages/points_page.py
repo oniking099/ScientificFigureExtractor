@@ -127,6 +127,8 @@ class PointsPage(QWidget):
         self._add_mode = False
         self._loading_panel = False
         self._loading_table = False
+        # 【批次7】聚焦核对（默认）↔ 汇总大表 双视图
+        self._focus_mode = True
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -148,7 +150,13 @@ class PointsPage(QWidget):
             "【V4】确定性取点全灭时，VLM 提候选+墨点吸附落地（强制审核，"
             "蓝色标记）；需要 LLM 设置已启用")
         self.series_filter = QComboBox()
-        self.btn_confirm = QPushButton("✓ 确认本 Panel 数据")
+        self.btn_confirm = QPushButton("✓ 确认本子图，下一个")
+        self.btn_confirm.setToolTip(
+            "确认当前子图的数据点（锁定后自动流程不碰，人工仍可改）\n"
+            "全部子图确认后自动进入汇总大表")
+        self.btn_mode_toggle = QPushButton("📋 查看汇总表")
+        self.btn_mode_toggle.setToolTip(
+            "聚焦核对 ↔ 汇总大表 两种视图切换（数据同源，随时来回）")
         self.source_legend = QLabel(SOURCE_LEGEND_HTML)
         self.source_legend.setStyleSheet("font-size: 11px;")
         top.addWidget(self.title)
@@ -156,6 +164,7 @@ class PointsPage(QWidget):
         top.addStretch(1)
         top.addWidget(self.source_legend)
         top.addWidget(self.series_filter)
+        top.addWidget(self.btn_mode_toggle)
         top.addWidget(self.btn_add)
         top.addWidget(self.btn_delete)
         top.addWidget(self.btn_vlm)
@@ -212,6 +221,7 @@ class PointsPage(QWidget):
         self.btn_delete.clicked.connect(self._delete_selected)
         self.btn_vlm.clicked.connect(self._on_vlm_propose_clicked)
         self.btn_confirm.clicked.connect(self._confirm)
+        self.btn_mode_toggle.clicked.connect(self._toggle_mode)
         self.table.cellClicked.connect(self._locate_from_table)
         self.series_filter.currentTextChanged.connect(lambda _: self._reload_table())
 
@@ -242,7 +252,21 @@ class PointsPage(QWidget):
         self.image_view.set_image(image)
         self.image_view.reset_zoom()
         self.title.setText(f"数据点核验 — Panel {panel.label}")
-        self._apply_schema_headers(target)   # 【E5b】列头语义化（X→轴名/Y→指标+单位）
+        # 【批次7】多子图常带确认状态标（✓=已确认），切子图时保持当前模式
+        if len(panels) > 1:
+            self.panel_selector.blockSignals(True)
+            self.panel_selector.clear()
+            for p in panels:
+                n = sum(len(s.points) for s in p.series)
+                mark = "✓ " if not _panel_unconfirmed(p) else ""
+                self.panel_selector.addItem(f"{mark}子图 {p.label}（{n} 点）")
+            try:
+                self.panel_selector.setCurrentIndex(panels.index(panel))
+            except ValueError:
+                pass
+            self.panel_selector.blockSignals(False)
+        if not self._focus_mode:
+            self._apply_schema_headers(target)   # 汇总模式才做全列头
         names = sorted({s.name for s in panel.series}) or ["（无系列）"]
         self.series_filter.blockSignals(True)
         self.series_filter.clear()
@@ -367,7 +391,7 @@ class PointsPage(QWidget):
         EnsureVisible 只在必要时滚动。"""
         from PySide6.QtWidgets import QAbstractItemView
 
-        nf = int(getattr(self, "_factor_count", 0))
+        nf = 0 if self._focus_mode else int(getattr(self, "_factor_count", 0))
         for row in range(self.table.rowCount()):
             item = self.table.item(row, 0)
             payload = item.data(Qt.ItemDataRole.UserRole) if item else None
@@ -388,7 +412,7 @@ class PointsPage(QWidget):
         payload = item.data(Qt.ItemDataRole.UserRole)
         if not payload:
             return
-        nf = int(getattr(self, "_factor_count", 0))
+        nf = 0 if self._focus_mode else int(getattr(self, "_factor_count", 0))
         col = item.column()
         x_col, y_col, err_col = 1 + nf, 2 + nf, 3 + nf
         if col not in (x_col, y_col, err_col):
@@ -430,6 +454,23 @@ class PointsPage(QWidget):
         """【用户实测⑥】只刷新该点所在行的数值/状态单元格——不重建表格、
         不清选中、不动滚动位置（全量重建=表格"移动"的根因）。"""
         if self._panel is None:
+            return
+        if self._focus_mode:
+            # 聚焦窄表：固定 4 列（系列0/X1/Y2/误差3），直接重写该行
+            vals = [series.name, self._fmt_x_display(point),
+                    _fmt(point.y_value), _fmt(point.error)]
+            for row in range(self.table.rowCount()):
+                item = self.table.item(row, 0)
+                payload = item.data(Qt.ItemDataRole.UserRole) if item else None
+                if not payload or payload[1] != point.point_id:
+                    continue
+                self.table.blockSignals(True)
+                for col in (1, 2, 3):
+                    it = self.table.item(row, col)
+                    if it is not None:
+                        it.setText(vals[col])
+                self.table.blockSignals(False)
+                return
             return
         nf = int(getattr(self, "_factor_count", 0))
         vals = self._row_values(series, point)
@@ -504,7 +545,13 @@ class PointsPage(QWidget):
     def _reload_table(self) -> None:
         self._loading_table = True
         try:
-            self._populate_table()
+            if self._focus_mode:
+                self._populate_focus_table()
+            else:
+                self._apply_schema_headers(self._target
+                                           if self._target else None)
+                self._populate_table()
+            self._refresh_mode_ui()
         finally:
             self._loading_table = False
 
@@ -743,6 +790,13 @@ class PointsPage(QWidget):
         ]
         return values
 
+    def _page_status(self, message: str, ms: int = 6000) -> None:
+        """取点页无父窗时静默；有则走主窗状态栏。"""
+        win = self.window()
+        status_bar = getattr(win, "statusBar", None)
+        if callable(status_bar):
+            status_bar().showMessage(message, ms)
+
     def _confirm(self) -> None:
         if self._panel is None:
             return
@@ -751,8 +805,104 @@ class PointsPage(QWidget):
             for point in series.points:
                 if point.review_state in (ReviewState.PENDING, ReviewState.FORCED_REVIEW):
                     point.review_state = ReviewState.CONFIRMED
+        # 【批次7】确认后自动流转：下一未确认子图 → 无则进汇总大表
+        if self._focus_mode and self._target is not None:
+            panels = self._target.panels
+            idx = panels.index(self._panel) if self._panel in panels else -1
+            nxt = next((i for i, p in enumerate(panels)
+                        if i != idx and _panel_unconfirmed(p)), None)
+            if nxt is not None:
+                self._page_status(
+                    f"子图 {self._panel.label or '?'} 已确认——切到下一个待确认子图")
+                self.panel_switch_requested.emit(nxt)
+            else:
+                self._page_status("✅ 全部子图已确认——已切到汇总大表")
+                self._focus_mode = False
+                self._reload_table()
         self._reload_table()
         self.confirmed.emit()
+
+    # ------------------------------------------------ 【批次7】聚焦 ↔ 汇总双视图
+
+    def _toggle_mode(self) -> None:
+        self._focus_mode = not self._focus_mode
+        self._reload_table()
+
+    def _refresh_mode_ui(self) -> None:
+        """按模式刷新按钮文案/可见性（每次表格重建后调用）。"""
+        if self._focus_mode:
+            self.btn_mode_toggle.setText("📋 查看汇总表")
+            self.btn_confirm.setVisible(True)
+            self.series_filter.setVisible(False)     # 聚焦=当前子图全系列
+        else:
+            self.btn_mode_toggle.setText("🔍 逐子图核对")
+            self.btn_confirm.setVisible(False)       # 汇总=最终态，无逐图确认
+
+    def _populate_focus_table(self) -> None:
+        """聚焦窄表：系列 | X | Y | 误差(-sd)——当前子图全系列全点。
+
+        列号固定（不与因子列混）：0系列只读、1/2/3 X/Y/误差可编辑。
+        编辑走同一 _on_table_item_edit（按列号映射固定值）。"""
+        self._focus_cols = {"series": 0, "x": 1, "y": 2, "error": 3}
+        self.table.setColumnCount(4)
+        # 列头语义化（复用 schema/轴标题——读什么是什么）
+        x_header, y_header, err_header = "X", "Y", "误差"
+        schema = getattr(self._target, "figure_schema", None) if self._target else None
+        xg = self._panel.group("x") if self._panel else None
+        if xg is not None and xg.label:
+            x_header = xg.label.strip()
+            if xg.unit:
+                x_header += f" ({xg.unit})"
+        elif schema is not None and (schema.x_var or {}).get("name"):
+            x_header = schema.x_var["name"]
+        if schema is not None and self._panel is not None:
+            metric = next((m for m in schema.metrics
+                           if m.get("axis") in ("", "Y(left)", "left", None)), None)
+            if metric and metric.get("name"):
+                y_header = metric["name"]
+                if metric.get("unit"):
+                    y_header += f" ({metric['unit']})"
+                err_header = f"{metric['name']}-sd"
+        self.table.setHorizontalHeaderLabels(
+            ["系列", x_header, y_header, err_header])
+
+        self.table.setRowCount(0)
+        if self._panel is None:
+            return
+        index = 0
+        low_conf = 0
+        for series in self._panel.series:
+            for point in series.points:
+                row = self.table.rowCount()
+                self.table.insertRow(row)
+                from PySide6.QtGui import QColor as _QC
+                mod_color, mod_label = point_mod_style(point)
+                vals = [
+                    series.name,
+                    self._fmt_x_display(point),
+                    _fmt(point.y_value),
+                    _fmt(point.error),
+                ]
+                for col, value in enumerate(vals):
+                    item = QTableWidgetItem(value)
+                    item.setData(Qt.ItemDataRole.UserRole,
+                                 (series.series_id, point.point_id))
+                    if col == 0:
+                        item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                    if mod_color and col == 0 and mod_label:
+                        item.setText(f"{value}")
+                        item.setForeground(_QC(mod_color))
+                    if point.review_state == ReviewState.FORCED_REVIEW:
+                        item.setBackground(Qt.GlobalColor.color1)
+                        if col == 0:
+                            low_conf += 1
+                    self.table.setItem(row, col, item)
+                index += 1
+        self.stats_label.setText(
+            f"子图 {self._panel.label or '?'}：{index} 点"
+            f"{'｜强制审核 ' + str(low_conf) if low_conf else ''}"
+            f"{'｜✅ 已确认' if not _panel_unconfirmed(self._panel) else ''}")
+        self._update_vlm_button()
 
     def _fmt_x_display(self, point: DataPoint) -> str:
         """【P1-6】X 列与定标同类型：month/category/单字母刻度型 X 组显示
@@ -771,6 +921,13 @@ class PointsPage(QWidget):
                 if txt:
                     return txt
         return _fmt(point.x_value)
+
+
+def _panel_unconfirmed(panel) -> bool:
+    """【批次7】子图是否还有未确认的点（确认流转判定）。"""
+    from app.workbench.models import ReviewState as _RS
+    return any(p.review_state not in (_RS.CONFIRMED, _RS.MANUAL_CORRECTED)
+               for s in panel.series for p in s.points)
 
 
 def _fmt(value) -> str:

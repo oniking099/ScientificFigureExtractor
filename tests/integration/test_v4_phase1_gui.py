@@ -149,11 +149,15 @@ def test_points_page_edit_snap_and_linkage(qapp, monkeypatch):
     assert page.table.currentRow() == row_of[panel.series[0].points[3].point_id]
     assert panel.series[0].points[3].pixel_x == 430.0
 
-    # 建议删除行淡红底 + 状态标签
+    # 建议删除行淡红底 + 状态标签（【批次7】状态列在汇总大表——切过去验）
     panel.series[0].points[1].extra["suggest_delete"] = True
+    page._focus_mode = False       # 切汇总视图（全列含状态列）
     page._reload_table()
-    status_item = page.table.item(1, 6)
-    assert "建议删除" in status_item.text()
+    nf = int(getattr(page, "_factor_count", 0))
+    status_item = page.table.item(1, 6 + nf)
+    assert status_item is not None and "建议删除" in status_item.text()
+    page._focus_mode = True        # 切回聚焦（后续测试默认聚焦态）
+    page._reload_table()
 
 
 def test_points_page_marker_click_connects(qapp):

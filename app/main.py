@@ -111,6 +111,17 @@ def main(argv: list[str] | None = None) -> int:
             window._automation_server = AutomationServer(window)
         except RuntimeError as exc:
             print(f"[automation] 启动失败：{exc}", file=sys.stderr)
+
+    # 【批次7】exe 模式首次启动自动注册 .sfeproj 双击关联（用户无感；
+    # 开发模式跳过——避免开发机的注册指向解释器路径频繁变）
+    if getattr(sys, "frozen", False):
+        try:
+            from launcher.register_sfeproj import register_sfeproj_association
+
+            register_sfeproj_association(exe_path=sys.executable)
+        except Exception:
+            pass          # 注册失败不挡启动（可手动跑 launcher 脚本）
+
     return app.exec()
 
 
