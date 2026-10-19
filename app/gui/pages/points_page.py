@@ -13,11 +13,13 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QPen
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
-    QHBoxLayout, QLabel, QLineEdit, QPushButton, QSplitter, QTableWidget,
-    QTableWidgetItem, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QLineEdit, QPushButton, QSplitter, QAbstractItemView,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from app.gui.widgets.chart_image_view import ChartImageView, MovableMarker
+from app.gui.widgets.chart_image_view import (ChartImageView, MovableMarker,
+                                              SOURCE_LEGEND_HTML,
+                                              point_mod_style)
 from app.workbench.engine import WorkbenchEngine
 from app.workbench.models import AxisGroup, DataPoint, ExtractionTarget, Panel, ReviewState, Series
 
@@ -115,6 +117,7 @@ class PointsPage(QWidget):
     data_changed = Signal()
     confirmed = Signal()
     panel_switch_requested = Signal(int)   # 【方案 3】取点页 panel 下拉切换
+    vlm_propose_requested = Signal(object, object)   # 【Phase 2】VLM 补点（target, panel）
 
     def __init__(self, engine: WorkbenchEngine, parent=None) -> None:
         super().__init__(parent)
@@ -123,6 +126,7 @@ class PointsPage(QWidget):
         self._panel: Optional[Panel] = None
         self._add_mode = False
         self._loading_panel = False
+        self._loading_table = False
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -139,14 +143,22 @@ class PointsPage(QWidget):
         self.btn_add = QPushButton("图上添加点（点击 marker 中心）")
         self.btn_add.setCheckable(True)
         self.btn_delete = QPushButton("删除所选点")
+        self.btn_vlm = QPushButton("VLM 补点")
+        self.btn_vlm.setToolTip(
+            "【V4】确定性取点全灭时，VLM 提候选+墨点吸附落地（强制审核，"
+            "蓝色标记）；需要 LLM 设置已启用")
         self.series_filter = QComboBox()
         self.btn_confirm = QPushButton("✓ 确认本 Panel 数据")
+        self.source_legend = QLabel(SOURCE_LEGEND_HTML)
+        self.source_legend.setStyleSheet("font-size: 11px;")
         top.addWidget(self.title)
         top.addWidget(self.panel_selector)
         top.addStretch(1)
+        top.addWidget(self.source_legend)
         top.addWidget(self.series_filter)
         top.addWidget(self.btn_add)
         top.addWidget(self.btn_delete)
+        top.addWidget(self.btn_vlm)
         top.addWidget(self.btn_confirm)
         layout.addLayout(top)
 
@@ -163,21 +175,42 @@ class PointsPage(QWidget):
             ["系列", "X", "Y", "误差", "误差类型", "置信度", "状态"])
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectItems)
         self.table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
+        # 【V4 联动契约】X/Y/误差 数值列开放编辑（改值→反向吸附像素→重算；
+        # 其余列只读）；双击/回车/任意键进入编辑（Excel 手感）
+        self.table.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked
+            | QAbstractItemView.EditTrigger.EditKeyPressed
+            | QAbstractItemView.EditTrigger.AnyKeyPressed)
         self.table.itemSelectionChanged.connect(self._on_table_selection)
+        self.table.itemChanged.connect(self._on_table_item_edit)
         self._highlight_rings = []
         self._guide_lines = []
+        self._guide_pairs = {}      # point_id → (竖线, 横线)——拖动实时移动用
+        self._guide_rings = {}      # point_id → 高亮环
+        self._guide_point_id = None
         self.table.horizontalHeader().setStretchLastSection(True)
         right_layout.addWidget(self.table)
         self.stats_label = QLabel("-")
         right_layout.addWidget(self.stats_label)
         splitter.addWidget(self.image_view)
         splitter.addWidget(right)
-        splitter.setSizes([880, 480])
+        # 【批次1b】工作图优先：图 68% / 表 32%，双不可折叠+最小宽保护
+        _w = max(self.width(), 1000)
+        splitter.setSizes([int(_w * 0.68), int(_w * 0.32)])
+        splitter.setStretchFactor(0, 17)
+        splitter.setStretchFactor(1, 8)
+        # 【批次1d】最小宽下修（240/200）：360+280 在小窗口与父 splitter
+        # 打架会造成视觉重叠；一个宽另一个窄由拖动本身保证
+        self.image_view.setMinimumWidth(240)
+        right.setMinimumWidth(200)
+        splitter.setCollapsible(0, False)
+        splitter.setCollapsible(1, False)
         layout.addWidget(splitter, stretch=1)
 
         self.btn_add.toggled.connect(self._toggle_add_mode)
         self.image_view.clicked.connect(self._on_image_click)
         self.btn_delete.clicked.connect(self._delete_selected)
+        self.btn_vlm.clicked.connect(self._on_vlm_propose_clicked)
         self.btn_confirm.clicked.connect(self._confirm)
         self.table.cellClicked.connect(self._locate_from_table)
         self.series_filter.currentTextChanged.connect(lambda _: self._reload_table())
@@ -222,7 +255,8 @@ class PointsPage(QWidget):
         self._guide_lines = []
 
     def _redraw(self) -> None:
-        """单图重绘：可拖动点圆 + （可选）Y 值标签。"""
+        """单图重绘：可拖动点圆（【V4】按修改来源着色）+（可选）Y 值标签 +
+        点选联动（点击圈→表格行 Excel 式选中）。"""
         self.image_view.clear_overlays()
         if self._panel is None:
             return
@@ -230,16 +264,193 @@ class PointsPage(QWidget):
         from PySide6.QtGui import QColor
 
         for series in self._panel.series:
-            color = _series_color(series)
+            base_color = _series_color(series)
             for point in series.points:
+                mod_color, _label = point_mod_style(point)
+                color = mod_color or base_color
                 marker = MovableMarker(point.pixel_x, point.pixel_y, radius=6, color=color)
                 marker.moved.connect(
                     lambda nx, ny, s=series, p=point: self._point_moved(s, p, nx, ny))
+                marker.clicked_marker.connect(
+                    lambda s=series, p=point: self._select_point_row(s, p))
+                # 【用户实测⑤】拖动全程十字线实时跟随（ItemPositionChange 实时发）
+                marker.position_changing.connect(
+                    lambda x, y, s=series, p=point:
+                        self._live_guide_follow(s, p, x, y))
                 self.image_view.scene().addItem(marker)
                 if show_labels and point.y_value is not None:
                     text = self.image_view.scene().addText(f"{point.y_value:.2f}")
                     text.setPos(point.pixel_x + 9, point.pixel_y - 14)
                     text.setDefaultTextColor(QColor(color))
+        # 重画清掉了十字线/高亮环——选中还在就按新数据补回（不跳表格）
+        if self.table.selectedIndexes():
+            self._on_table_selection()
+
+    def _live_guide_follow(self, series: Series, point: DataPoint,
+                           x: float, y: float) -> None:
+        """拖动全程：十字线+高亮环实时贴住被拖的点（拖谁跟谁）。
+
+        安全纪律：拖动事件派发中途**禁止增删场景图元**（Qt 未定义行为，
+        实测污染拖动基准坐标）——已有线只 setLine/setPos；需要新画时用
+        singleShot(0) 推迟到当前派发结束后。选中/居中也推迟到释放后
+        （_point_moved），避免 centerOn 中途滚动视图。
+        """
+        self._guide_point_id = point.point_id
+        self._live_x, self._live_y = x, y
+        if self._guide_pairs.get(point.point_id) is None:
+            if not getattr(self, "_guide_draw_pending", False):
+                self._guide_draw_pending = True
+
+                def _draw_after_delivery():
+                    self._guide_draw_pending = False
+                    self._draw_guides_for(point)
+                    self._move_guide_lines(self._live_x, self._live_y)
+
+                from PySide6.QtCore import QTimer
+                QTimer.singleShot(0, _draw_after_delivery)
+            return
+        self._move_guide_lines(x, y)
+
+    def _draw_guides_for(self, point: DataPoint) -> None:
+        """为单点画十字线+高亮环（不居中、不动表格）——拖动实时跟随用。"""
+        from PySide6.QtCore import QLineF
+
+        for line in getattr(self, "_guide_lines", []):
+            try:
+                if line.scene() is not None:
+                    self.image_view.scene().removeItem(line)
+            except Exception:
+                pass
+        self._guide_lines = []
+        self._guide_pairs = {}
+        self._guide_rings = {}
+        if self._panel is None:
+            return
+        height, width = self.image_view.image_size()
+        crosshair = QPen(QColor("#8B0000"), 2, Qt.PenStyle.DashLine)
+        vline = self.image_view.scene().addLine(
+            QLineF(point.pixel_x, 0, point.pixel_x, height), crosshair)
+        hline = self.image_view.scene().addLine(
+            QLineF(0, point.pixel_y, width, point.pixel_y), crosshair)
+        for ln in (vline, hline):
+            ln.setZValue(30)
+            ln.setAcceptedMouseButtons(Qt.MouseButton.NoButton)   # 线不挡圈
+            self._guide_lines.append(ln)
+        ring = MovableMarker(point.pixel_x, point.pixel_y, radius=13,
+                             color="#f1c40f")
+        from PySide6.QtWidgets import QGraphicsItem as _QGI
+        ring.setFlag(_QGI.GraphicsItemFlag.ItemIsMovable, False)
+        ring.setAcceptedMouseButtons(Qt.MouseButton.NoButton)   # 不拦鼠标
+        ring.setPen(QPen(QColor("#f1c40f"), 3))
+        self.image_view.scene().addItem(ring)
+        self._highlight_rings = [ring]
+        self._guide_pairs[point.point_id] = (vline, hline)
+        self._guide_rings[point.point_id] = ring
+
+    def _move_guide_lines(self, x: float, y: float) -> None:
+        pair = getattr(self, "_guide_pairs", {}).get(self._guide_point_id)
+        ring = getattr(self, "_guide_rings", {}).get(self._guide_point_id)
+        if pair:
+            height, width = self.image_view.image_size()
+            vline, hline = pair
+            vline.setLine(x, 0, x, height)
+            hline.setLine(0, y, width, y)
+        if ring is not None:
+            r = ring._radius
+            ring.setPos(x - r, y - r)
+
+    def _select_point_row(self, series: Series, point: DataPoint) -> None:
+        """【V4 联动契约】图上点选/拖动 → 表格行选中并滚到**数值列可见**。
+
+        【用户三测①】此前 scrollToItem(第 0 列"系列")把表格横滚重置回最左，
+        拖完点看不到数值。改为选中并滚动到 Y 数值列（拖完点要看的正是它），
+        EnsureVisible 只在必要时滚动。"""
+        from PySide6.QtWidgets import QAbstractItemView
+
+        nf = int(getattr(self, "_factor_count", 0))
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            payload = item.data(Qt.ItemDataRole.UserRole) if item else None
+            if payload == (series.series_id, point.point_id):
+                value_col = 2 + nf                      # Y 数值列
+                self.table.setCurrentCell(row, value_col)
+                self.table.scrollTo(
+                    self.table.model().index(row, value_col),
+                    QAbstractItemView.ScrollHint.EnsureVisible)
+                return
+
+    # ---------------------------------------------------------------- 【V4】表格单元格编辑
+
+    def _on_table_item_edit(self, item: QTableWidgetItem) -> None:
+        """X/Y/误差 数值列编辑：改值 → 反向吸附像素 → 重算 → 图表联动刷新。"""
+        if getattr(self, "_loading_table", True) or self._panel is None:
+            return
+        payload = item.data(Qt.ItemDataRole.UserRole)
+        if not payload:
+            return
+        nf = int(getattr(self, "_factor_count", 0))
+        col = item.column()
+        x_col, y_col, err_col = 1 + nf, 2 + nf, 3 + nf
+        if col not in (x_col, y_col, err_col):
+            return
+        series_id, point_id = payload
+        series = next((s for s in self._panel.series
+                       if s.series_id == series_id), None)
+        if series is None:
+            return
+        point = next((p for p in series.points if p.point_id == point_id), None)
+        if point is None:
+            return
+        text = item.text().strip().replace(",", ".")
+        try:
+            value = float(text)
+        except ValueError:
+            self._loading_table = True
+            item.setText(self._fmt_x_display(point) if col == x_col else
+                         (_fmt(point.y_value) if col == y_col else _fmt(point.error)))
+            self._loading_table = False
+            return
+        if col == y_col and point.original_y_value is None:
+            point.original_y_value = point.y_value
+        if col == x_col:
+            point.x_value = value
+        elif col == y_col:
+            point.y_value = value
+        else:
+            point.error = value
+        point.review_state = ReviewState.MANUAL_CORRECTED
+        point.correction_reason = point.correction_reason or "表格编辑"
+        _snap_pixel_to_values(point, series, self._panel)   # 值→像素反向吸附
+        self._engine.recalc.recompute_panel(self._panel)
+        self._redraw()
+        self._update_point_row(series, point)   # 定点刷新：表格不重建不跳动
+        self.data_changed.emit()
+
+    def _update_point_row(self, series: Series, point: DataPoint) -> None:
+        """【用户实测⑥】只刷新该点所在行的数值/状态单元格——不重建表格、
+        不清选中、不动滚动位置（全量重建=表格"移动"的根因）。"""
+        if self._panel is None:
+            return
+        nf = int(getattr(self, "_factor_count", 0))
+        vals = self._row_values(series, point)
+        mod_color, mod_label = point_mod_style(point)
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            payload = item.data(Qt.ItemDataRole.UserRole) if item else None
+            if not payload or payload[1] != point.point_id:
+                continue
+            self.table.blockSignals(True)
+            for col in (1 + nf, 2 + nf, 3 + nf, 6 + nf):
+                it = self.table.item(row, col)
+                if it is None or col >= len(vals):
+                    continue
+                text = str(vals[col])
+                if col == 6 + nf and mod_color and mod_label:
+                    text = f"{vals[col]}｜{mod_label}"
+                    it.setForeground(QColor(mod_color))
+                it.setText(text)
+            self.table.blockSignals(False)
+            return
 
     def _apply_schema_headers(self, target: ExtractionTarget) -> None:
         """【E5b】取点表列头语义化：X→x 变量名、Y→指标名+单位、误差→"-sd"。
@@ -291,10 +502,29 @@ class PointsPage(QWidget):
     # ------------------------------------------------------------------ 数据表
 
     def _reload_table(self) -> None:
+        self._loading_table = True
+        try:
+            self._populate_table()
+        finally:
+            self._loading_table = False
+
+    def _on_vlm_propose_clicked(self) -> None:
+        """【Phase 2】手动 VLM 补点：panel 0 点时可用，发信号由主窗后台执行。"""
+        if self._panel is not None and self._target is not None:
+            self.vlm_propose_requested.emit(self._target, self._panel)
+
+    def _update_vlm_button(self) -> None:
+        has_points = bool(self._panel and any(s.points for s in self._panel.series))
+        self.btn_vlm.setEnabled(not has_points)
+
+    def _populate_table(self) -> None:
         self.table.setRowCount(0)
         if self._panel is None:
             return
         selected_series = self.series_filter.currentText()
+        nf = int(getattr(self, "_factor_count", 0))
+        editable_cols = {1 + nf, 2 + nf, 3 + nf}     # X / Y / 误差 可编辑
+        status_col = 6 + nf
         index = 0
         low_conf = 0
         for series in self._panel.series:
@@ -304,16 +534,26 @@ class PointsPage(QWidget):
                 row = self.table.rowCount()
                 self.table.insertRow(row)
                 values = self._row_values(series, point)
+                mod_color, mod_label = point_mod_style(point)
                 for col, value in enumerate(values):
                     item = QTableWidgetItem(value)
                     item.setData(Qt.ItemDataRole.UserRole, (series.series_id, point.point_id))
+                    if col not in editable_cols:
+                        # 数值三列外的单元格只读（系列/类型/置信度/状态）
+                        item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                     if point.review_state == ReviewState.FORCED_REVIEW:
                         item.setBackground(Qt.GlobalColor.color1)
-                    x_col = 1 + int(getattr(self, "_factor_count", 0))
+                    if mod_color and col == status_col and mod_label:
+                        item.setText(f"{value}｜{mod_label}")
+                        item.setForeground(QColor(mod_color))
+                    if mod_label == "建议删除":
+                        # 建议删除整行淡红底（未执行删除，导出仍含）
+                        item.setBackground(QColor(252, 228, 228))
+                    x_col = 1 + nf
                     if col == x_col and point.x_value is None:
                         # X 未定标（E5a）：显示引导语而非空白——值空说明
                         # X 轴还没建起刻度模型，不是"数值恰好为空"
-                        from PySide6.QtGui import QColor, QFont
+                        from PySide6.QtGui import QFont
 
                         item.setForeground(QColor("#b06a00"))
                         font = QFont()
@@ -326,22 +566,27 @@ class PointsPage(QWidget):
         self.stats_label.setText(
             f"共 {index} 点 | 强制审核 {low_conf} | "
             f"系列 {len(self._panel.series)} 个")
+        self._update_vlm_button()
 
     def _on_table_selection(self) -> None:
         """表选中（单点/拖选多行）→ 图上高亮环 + 十字深红虚线 + 视图居中第一个（Excel 逻辑）。"""
         rows = sorted({i.row() for i in self.table.selectedIndexes()})
         for ring in self._highlight_rings:
             try:
-                self.image_view.scene().removeItem(ring)
+                if ring.scene() is not None:
+                    self.image_view.scene().removeItem(ring)
             except Exception:
                 pass
         self._highlight_rings = []
         for line in getattr(self, "_guide_lines", []):
             try:
-                self.image_view.scene().removeItem(line)
+                if line.scene() is not None:
+                    self.image_view.scene().removeItem(line)
             except Exception:
                 pass
         self._guide_lines = []
+        self._guide_pairs = {}
+        self._guide_rings = {}
         if not rows or self._panel is None:
             return
         height, width = self.image_view.image_size()
@@ -361,6 +606,8 @@ class PointsPage(QWidget):
                         ring = MovableMarker(point.pixel_x, point.pixel_y, radius=13, color="#f1c40f")
                         from PySide6.QtWidgets import QGraphicsItem as _QGI
                         ring.setFlag(_QGI.GraphicsItemFlag.ItemIsMovable, False)
+                        # 高亮环不得拦截鼠标——压在数据点上会抢走按下
+                        ring.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
                         ring.setPen(QPen(QColor("#f1c40f"), 3))
                         self.image_view.scene().addItem(ring)
                         self._highlight_rings.append(ring)
@@ -371,9 +618,15 @@ class PointsPage(QWidget):
                             QLineF(0, point.pixel_y, width, point.pixel_y), crosshair)
                         for ln in (vline, hline):
                             ln.setZValue(30)
+                            ln.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
                             self._guide_lines.append(ln)
+                        self._guide_pairs[point.point_id] = (vline, hline)
+                        self._guide_rings[point.point_id] = ring
                         if first:
-                            self.image_view.centerOn(point.pixel_x, point.pixel_y)
+                            # ensureVisible 而非 centerOn：选中变化不该让视图跳
+                            # （centerOn 只在用户明确点表格行时用 _locate_from_table）
+                            self.image_view.ensureVisible(
+                                point.pixel_x, point.pixel_y, 60, 60)
                             first = False
                         break
 
@@ -428,14 +681,16 @@ class PointsPage(QWidget):
         self.data_changed.emit()
 
     def _point_moved(self, series: Series, point: DataPoint, new_x: float, new_y: float) -> None:
-        """拖动点：更新像素 → 轴换算自动重算（第二十八节）。"""
+        """拖动点：更新像素 → 轴换算自动重算（第二十八节）+ 行选中联动（§5.3）。"""
         point.pixel_x, point.pixel_y = new_x, new_y
         point.source = "manual"
         point.review_state = ReviewState.MANUAL_CORRECTED
         point.correction_reason = point.correction_reason or "marker 人工拖动"
         self._engine.recalc.recompute_panel(self._panel)
-        self._reload_table()
-        self._redraw()
+        self._update_point_row(series, point)   # 定点刷新：不重建不跳动
+        self._select_point_row(series, point)   # 拖点 → 表格行 Excel 式选中
+        self._guide_point_id = point.point_id   # 十字线钉住该点（_redraw 补画）
+        self._redraw()                          # 末尾按选中重画十字线（新位置）
         self.data_changed.emit()
 
     def _delete_selected(self) -> None:

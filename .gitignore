@@ -21,3 +21,12 @@ config/release_token.txt
 launcher/_installer_secret.py
 SFE安装器.exe
 
+
+# 【V4 发版】工具内部目录与本地大数据不入库
+.mimosa/
+.repowiki/
+logs/
+数据汇总20250606/
+版本备份/
+tasks/
+__pycache__/

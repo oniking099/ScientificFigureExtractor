@@ -19,6 +19,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--debug", action="store_true", help="DEBUG 日志级别")
     parser.add_argument("--batch", action="store_true", help="打开旧版批量自动模式（跳过人工校核工作台）")
     parser.add_argument("--document", default="", help="直接打开指定 PDF/DOCX 进入工作台")
+    parser.add_argument("--automation", action="store_true",
+                        help="启动 AVL 自动化验证服务器（仅开发环境；不进打包 exe）")
+    parser.add_argument("project", nargs="?", default="",
+                        help="直接打开 .sfeproj 工程文件（双击文件关联走此参数）")
     return parser
 
 
@@ -92,8 +96,21 @@ def main(argv: list[str] | None = None) -> int:
     from app.gui.workbench_window import WorkbenchWindow
 
     app = QApplication(sys.argv)
-    window = WorkbenchWindow(context, document_path=args.document)
+    window = WorkbenchWindow(context, document_path=args.document,
+                             automation=args.automation)
     window.show()
+    if args.project:
+        # 【批次5 Phase4】argv 工程直开（双击 .sfeproj 文件关联同路径）
+        window.load_project_file(args.project)
+    if args.automation:
+        # 【V4 批次0 §5.7】懒加载：import 必须留在分支内——顶部 import 会让
+        # PyInstaller 静态分析照样打包，构建层排除失效
+        from app.gui.automation import AutomationServer
+
+        try:
+            window._automation_server = AutomationServer(window)
+        except RuntimeError as exc:
+            print(f"[automation] 启动失败：{exc}", file=sys.stderr)
     return app.exec()
 
 

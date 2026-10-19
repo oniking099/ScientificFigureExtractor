@@ -1,0 +1,4011 @@
+{
+ "18abb899e0539901f71aba225f583857": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.225,
+     "y": 0.245,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.289,
+     "y": 0.62,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.363,
+     "y": 0.466,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.394,
+     "y": 0.588,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.522,
+     "y": 0.385,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.62,
+     "y": 0.289,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.689,
+     "y": 0.568,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.766,
+     "y": 0.289,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.834,
+     "y": 0.289,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.892,
+     "y": 0.584,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792049168.9424477,
+   "exp": "P0-4-relocate",
+   "ref": 8
+  }
+ },
+ "a563962e8df1b0923d21344fc5288014": {
+  "response": {
+   "scope": "0.228~0.368",
+   "scope_complete": true,
+   "missing_note": "系列清单标注外观为“实心深红色圆”，实际图像中标记为实心蓝色圆；数量与预估一致（10个），均已完成定位。",
+   "points": [
+    {
+     "x": 0.218,
+     "y": 0.229,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.296,
+     "y": 0.6,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.355,
+     "y": 0.473,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.421,
+     "y": 0.578,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.52,
+     "y": 0.382,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.614,
+     "y": 0.288,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.687,
+     "y": 0.576,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.737,
+     "y": 0.288,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.822,
+     "y": 0.288,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.826,
+     "y": 0.644,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792049184.4249074,
+   "exp": "P0-4-relocate",
+   "ref": 9
+  }
+ },
+ "01a75104535f438f221f960b0938cc7b": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.227,
+     "y": 0.244,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.096,
+     "y": 0.65,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.357,
+     "y": 0.516,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.451,
+     "y": 0.63,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.571,
+     "y": 0.416,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.693,
+     "y": 0.286,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.789,
+     "y": 0.294,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.891,
+     "y": 0.282,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.877,
+     "y": 0.644,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.98,
+     "y": 0.644,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": false,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792049201.0649579,
+   "exp": "P0-4-relocate",
+   "ref": 10
+  }
+ },
+ "2f3269d70c6740a67b4d0dd02db9df56": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.93,
+   "evidence": [
+    "图内含左侧竖直坐标轴与刻度短线",
+    "底部有一条水平轴基线",
+    "多个离散蓝色圆点标记散布，点之间无连线",
+    "顶部有图例（圆点+文字 Series A）",
+    "全图仅一组坐标系，无子图标签或邻图裁断残余"
+   ],
+   "reason": "框内为单面板散点图，含坐标系、离散点标记与图例，判定为 chart/scatter 且无需再切分"
+  },
+  "meta": {
+   "saved_at": 1792049279.5685253,
+   "exp": "P0-5",
+   "case": 1
+  }
+ },
+ "9b216a211b06934f502a325d86029716": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在带刻度线的纵轴与轴标签数字",
+    "存在横轴线构成单组坐标系",
+    "数据为离散圆点标记，点间无连线",
+    "图例区域有单个图例条目与圆点符号",
+    "无子图标签、无多组独立坐标系"
+   ],
+   "reason": "框内为单面板散点图，形态明确，不存在子图组合迹象"
+  },
+  "meta": {
+   "saved_at": 1792049282.6234465,
+   "exp": "P0-5",
+   "case": 2
+  }
+ },
+ "d7e9bf80267af869dab0d1ce694e4aa4": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.96,
+   "evidence": [
+    "存在直角坐标系，含纵轴与横轴",
+    "数据元素为离散圆点标记，无连线",
+    "左上角有图例标识 Series A",
+    "无子图标签，无多组独立坐标系或内容分块"
+   ],
+   "reason": "框内为单个散点图，属于完整独立的图表"
+  },
+  "meta": {
+   "saved_at": 1792049287.1098788,
+   "exp": "P0-5",
+   "case": 3
+  }
+ },
+ "5b6ecb18999c0c24640e4dc0ff591919": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.96,
+   "evidence": [
+    "存在坐标系轴线与刻度",
+    "数据以离散圆点标记呈现",
+    "带图例标注系列名称",
+    "无网格行列结构"
+   ],
+   "reason": "框内为单幅散点图，属于完整独立图表"
+  },
+  "meta": {
+   "saved_at": 1792049290.7285779,
+   "exp": "P0-5",
+   "case": 4
+  }
+ },
+ "375742be2801e73c6622745a023aa33f": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "框内存在完整纵轴与横轴构成的坐标系",
+    "纵轴带有刻度标记",
+    "图内为离散圆形数据标记，无连线",
+    "左上角有图例标识 Series A",
+    "无子图标签、无多组坐标轴或分块结构"
+   ],
+   "reason": "框内为单个完整散点图，具备坐标系、图例与离散数据点，非表格且非多子图组合。"
+  },
+  "meta": {
+   "saved_at": 1792049294.6224663,
+   "exp": "P0-5",
+   "case": 5
+  }
+ },
+ "c8a0d1491adf4aa1ad590a7615b55dc6": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在竖直坐标轴线与水平基线",
+    "图内为多根竖直填充矩形柱体",
+    "无子图标签或多组独立坐标系",
+    "无明显邻图裁断残余"
+   ],
+   "reason": "框内为单组独立柱状图"
+  },
+  "meta": {
+   "saved_at": 1792049297.5448215,
+   "exp": "P0-5",
+   "case": 6
+  }
+ },
+ "f6f4fd688af509e314ae6b8172d76f86": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在一组坐标轴与基线",
+    "数据主体为多个竖直填充矩形柱体",
+    "无离散点、折线、箱体等其它图形要素",
+    "无子图标签、多组坐标系或内容分块"
+   ],
+   "reason": "框内为单个完整的柱状图，不属于更大组合中的子图"
+  },
+  "meta": {
+   "saved_at": 1792049300.9570835,
+   "exp": "P0-5",
+   "case": 7
+  }
+ },
+ "af23f3065a7eb5530b77368c36c82dd3": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在单组直角坐标系轴线",
+    "数据表现为竖直填充矩形柱体",
+    "无表格行列结构或网格线框",
+    "无子图标签或邻图裁断残余"
+   ],
+   "reason": "框内为单个独立柱状图，结构完整且无组合子图迹象"
+  },
+  "meta": {
+   "saved_at": 1792049304.023949,
+   "exp": "P0-5",
+   "case": 8
+  }
+ },
+ "eec464ee4df2b31d429779e3d0f4ed57": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.9,
+   "evidence": [
+    "框内为单组坐标系：可见左侧竖轴线与底部横轴基线",
+    "数据元素为竖直填充矩形柱体，共一列排布",
+    "无行列网格线与单元格文本，非表格结构",
+    "框内无子图标签、无第二组轴线，内容为单一完整图"
+   ],
+   "reason": "框内是单个完整的柱状图，无组合或截断迹象"
+  },
+  "meta": {
+   "saved_at": 1792049307.3107493,
+   "exp": "P0-5",
+   "case": 9
+  }
+ },
+ "ddd6a5fc970b974aaa792a87c7ec85e4": {
+  "response": {
+   "kind": "table",
+   "chart_type": "na",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "false",
+   "confidence": 0.96,
+   "evidence": [
+    "框内为完整矩形网格线框",
+    "单元格内为数字文本整齐排列成行列矩阵",
+    "无坐标系轴线、刻度、轴标签、图例等图表要素",
+    "外框四周完整，底部有封底框线"
+   ],
+   "reason": "框内是完整网格线框内的数字矩阵，属于表格而非图表"
+  },
+  "meta": {
+   "saved_at": 1792049313.6236682,
+   "exp": "P0-5",
+   "case": 10
+  }
+ },
+ "536341a32bb8ff82dbb430262e2007f9": {
+  "response": {
+   "kind": "table",
+   "chart_type": "na",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "false",
+   "confidence": 0.95,
+   "evidence": [
+    "可见完整行列网格线框",
+    "单元格内为数字文本矩阵",
+    "有外框与封底横线",
+    "无坐标轴、刻度、图例等图表要素"
+   ],
+   "reason": "框内主体为规则网格与数字矩阵，属完整表格"
+  },
+  "meta": {
+   "saved_at": 1792049319.9698572,
+   "exp": "P0-5",
+   "case": 13
+  }
+ },
+ "4549ff88f37d25ebea8d76e7398a7ce0": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": true,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "图内含 (a)(b)(c)(d) 四个子图标签",
+    "四个独立坐标系呈 2×2 网格分布",
+    "各子图内为离散数据点标记，无连线或柱体结构"
+   ],
+   "reason": "框内为 2×2 多子图散点图组合"
+  },
+  "meta": {
+   "saved_at": 1792049322.983696,
+   "exp": "P0-5",
+   "case": 14
+  }
+ },
+ "6a93cbbc46771c932805caec0e116fe9": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": true,
+   "table_truncated": "na",
+   "confidence": 0.9,
+   "evidence": [
+    "L形坐标轴存在",
+    "离散蓝色数据点散布",
+    "数据点之间无连线",
+    "左上角子图标签 (b) 表明属于更大组合"
+   ],
+   "reason": "框内为单组散点图，子图标签 (b) 提示其属于更大组图，不应再切分"
+  },
+  "meta": {
+   "saved_at": 1792049368.5296407,
+   "exp": "P0-5",
+   "case": 18
+  }
+ },
+ "0c4579c59a185abd7107f1cc57b4d4ee": {
+  "response": {
+   "axis_side": "left",
+   "orientation": "outward",
+   "complete": true,
+   "missing_note": "",
+   "self_check": {
+    "pixel_monotonic": "pass",
+    "spacing_uniform": "pass",
+    "value_monotonic": "pass",
+    "value_regular": "pass",
+    "value_pixel_consistent": "pass",
+    "all_passed": true,
+    "fail_note": ""
+   },
+   "ticks": [
+    {
+     "value": "250",
+     "axis_pixel": 91.0,
+     "confident": true
+    },
+    {
+     "value": "200",
+     "axis_pixel": 173.2,
+     "confident": true
+    },
+    {
+     "value": "150",
+     "axis_pixel": 255.4,
+     "confident": true
+    },
+    {
+     "value": "100",
+     "axis_pixel": 337.6,
+     "confident": true
+    },
+    {
+     "value": "50",
+     "axis_pixel": 419.8,
+     "confident": true
+    },
+    {
+     "value": "0",
+     "axis_pixel": 502.0,
+     "confident": true
+    }
+   ],
+   "axis_semantics": {
+    "axis_title": "",
+    "unit": "",
+    "is_log": false,
+    "x_is_uniform": false
+   },
+   "gridline_positions_px": [
+    91.0,
+    173.2,
+    255.4,
+    337.6,
+    419.8,
+    502.0
+   ],
+   "series_inventory": [
+    {
+     "series_hint": "实心蓝色圆",
+     "approx_count": 12
+    }
+   ]
+  },
+  "meta": {
+   "saved_at": 1792049834.2505884,
+   "exp": "P0-1b"
+  }
+ },
+ "843fbeba4cbbd8571f8180cd0ebfd77f": {
+  "response": {
+   "scope": "全图",
+   "judge_type": "point_validity",
+   "scope_complete": true,
+   "missing_note": "",
+   "judgments": [
+    {
+     "ref": 1,
+     "x": 0.197,
+     "y": 0.289,
+     "verdict": "data_marker",
+     "reason": "实心圆与系列1标记形态一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 2,
+     "x": 0.276,
+     "y": 0.287,
+     "verdict": "data_marker",
+     "reason": "实心圆与系列1标记形态一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 3,
+     "x": 0.355,
+     "y": 0.67,
+     "verdict": "data_marker",
+     "reason": "实心圆与系列1标记形态一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 4,
+     "x": 0.434,
+     "y": 0.498,
+     "verdict": "data_marker",
+     "reason": "实心圆与系列1标记形态一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 5,
+     "x": 0.513,
+     "y": 0.55,
+     "verdict": "data_marker",
+     "reason": "实心圆与系列1标记形态一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 6,
+     "x": 0.592,
+     "y": 0.557,
+     "verdict": "data_marker",
+     "reason": "实心圆与系列1标记形态一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 7,
+     "x": 0.671,
+     "y": 0.62,
+     "verdict": "data_marker",
+     "reason": "实心圆与系列1标记形态一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 8,
+     "x": 0.75,
+     "y": 0.23,
+     "verdict": "data_marker",
+     "reason": "实心圆与系列1标记形态一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 9,
+     "x": 0.829,
+     "y": 0.491,
+     "verdict": "data_marker",
+     "reason": "实心圆与系列1标记形态一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 10,
+     "x": 0.908,
+     "y": 0.298,
+     "verdict": "data_marker",
+     "reason": "实心圆与系列1标记形态一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 11,
+     "x": 0.303,
+     "y": 0.857,
+     "verdict": "uncertain",
+     "reason": "圈内仅见x轴线，未见明显刻度短线或数据标记，形态不足以判定",
+     "confident": false
+    },
+    {
+     "ref": 12,
+     "x": 0.605,
+     "y": 0.857,
+     "verdict": "uncertain",
+     "reason": "圈内仅见x轴线，未见明显刻度短线或数据标记，形态不足以判定",
+     "confident": false
+    },
+    {
+     "ref": 13,
+     "x": 0.046,
+     "y": 0.632,
+     "verdict": "text",
+     "reason": "圈内为y轴刻度标签文字'50'",
+     "confident": true
+    },
+    {
+     "ref": 14,
+     "x": 0.046,
+     "y": 0.396,
+     "verdict": "text",
+     "reason": "圈内为y轴刻度标签文字'150'",
+     "confident": true
+    },
+    {
+     "ref": 15,
+     "x": 0.116,
+     "y": 0.046,
+     "verdict": "legend_icon",
+     "reason": "位于顶部图例区，实心圆与系列1标记形态一致，旁有图例文字'S'，属图例符号",
+     "confident": true
+    },
+    {
+     "ref": 16,
+     "x": 0.192,
+     "y": 0.046,
+     "verdict": "legend_icon",
+     "reason": "位于顶部图例区，实心圆与系列1标记形态一致，旁有图例文字'A'，属图例符号",
+     "confident": true
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792049962.5317564,
+   "exp": "P0-2"
+  }
+ },
+ "8b55a11d200be946a9f7dac11cc2bda1": {
+  "response": {
+   "scope": "1~13",
+   "judge_type": "point_validity",
+   "scope_complete": true,
+   "missing_note": "",
+   "judgments": [
+    {
+     "ref": 1,
+     "x": 0.434,
+     "y": 0.58,
+     "verdict": "data_marker",
+     "reason": "实心深色圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 2,
+     "x": 0.513,
+     "y": 0.364,
+     "verdict": "data_marker",
+     "reason": "实心深色圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 3,
+     "x": 0.592,
+     "y": 0.287,
+     "verdict": "data_marker",
+     "reason": "实心深色圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 4,
+     "x": 0.671,
+     "y": 0.559,
+     "verdict": "data_marker",
+     "reason": "实心深色圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 5,
+     "x": 0.75,
+     "y": 0.279,
+     "verdict": "data_marker",
+     "reason": "实心深色圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 6,
+     "x": 0.829,
+     "y": 0.282,
+     "verdict": "data_marker",
+     "reason": "实心深色圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 7,
+     "x": 0.908,
+     "y": 0.588,
+     "verdict": "data_marker",
+     "reason": "实心深色圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 8,
+     "x": 0.219,
+     "y": 0.206,
+     "verdict": "data_marker",
+     "reason": "实心深色圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 9,
+     "x": 0.298,
+     "y": 0.583,
+     "verdict": "data_marker",
+     "reason": "实心深色圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 10,
+     "x": 0.377,
+     "y": 0.427,
+     "verdict": "data_marker",
+     "reason": "实心深色圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 11,
+     "x": 0.368,
+     "y": 0.857,
+     "verdict": "uncertain",
+     "reason": "位于x轴线上且圈内无数据点墨迹，可能为轴线/刻度残迹或误检，形态不足以判定",
+     "confident": false
+    },
+    {
+     "ref": 12,
+     "x": 0.046,
+     "y": 0.514,
+     "verdict": "axis_tick_mark",
+     "reason": "位于y轴100刻度处且圈内无数据点墨迹，应为轴刻度标记",
+     "confident": true
+    },
+    {
+     "ref": 13,
+     "x": 0.116,
+     "y": 0.046,
+     "verdict": "legend_icon",
+     "reason": "位于左上图例区，圈内为系列图示符号，右侧有'Series A'文字，属图例图标",
+     "confident": true
+    }
+   ],
+   "uncertain_regions": [
+    {
+     "x1": 0.33,
+     "y1": 0.82,
+     "x2": 0.41,
+     "y2": 0.9,
+     "reason": "对象11位于x轴线上且无点墨迹，形态不足以判定"
+    }
+   ]
+  },
+  "meta": {
+   "saved_at": 1792050348.2288144,
+   "exp": "P0-4-verify"
+  }
+ },
+ "6cc2406af860b8a44e38a11f633507a6": {
+  "response": {
+   "scope": "0.298~0.438",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.203,
+     "y": 0.179,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.22,
+     "y": 0.384,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.304,
+     "y": 0.468,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.36,
+     "y": 0.407,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.453,
+     "y": 0.384,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.587,
+     "y": 0.339,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.653,
+     "y": 0.232,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.707,
+     "y": 0.188,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.867,
+     "y": 0.188,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.873,
+     "y": 0.384,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792050376.329641,
+   "exp": "P0-4-relocate",
+   "ref": 11
+  }
+ },
+ "ce874ae5aa672cbf97ea12626a3f8e98": {
+  "response": {
+   "scope": "0.000~0.116",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.271,
+     "y": 0.3,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.271,
+     "y": 0.713,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.434,
+     "y": 0.427,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.434,
+     "y": 0.614,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.6,
+     "y": 0.504,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.6,
+     "y": 0.646,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.75,
+     "y": 0.446,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.908,
+     "y": 0.443,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.908,
+     "y": 0.643,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.98,
+     "y": 0.436,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792050491.9095228,
+   "exp": "P0-4-relocate",
+   "ref": 12
+  }
+ },
+ "5b66b7e3e3444876e298f8cdee4863cb": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.202,
+     "y": 0.607,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.258,
+     "y": 0.362,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.339,
+     "y": 0.479,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.421,
+     "y": 0.604,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.503,
+     "y": 0.525,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.584,
+     "y": 0.354,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.666,
+     "y": 0.371,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.747,
+     "y": 0.371,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.829,
+     "y": 0.607,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.911,
+     "y": 0.479,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792050531.0805628,
+   "exp": "P0-4-relocate",
+   "ref": 13
+  }
+ },
+ "1f5292440c1c913882844710af3fd13f": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在坐标系轴线与刻度",
+    "图例标明 Series A",
+    "数据标记为离散圆点",
+    "数据点之间无连线",
+    "单一完整坐标系"
+   ],
+   "reason": "框内为单组散点图，不存在多子图或裁断组合迹象"
+  },
+  "meta": {
+   "saved_at": 1792050533.9844723,
+   "exp": "P0-5",
+   "case": 1
+  }
+ },
+ "ac4ce78cce35f5ac941bd6c455a183e0": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在纵横坐标轴线与刻度标签",
+    "数据标记为离散圆形点，未见连线",
+    "含图例标注 Series A",
+    "仅一组独立坐标系，无子图标签"
+   ],
+   "reason": "框内为单组坐标系下的散点图，属于完整独立图表"
+  },
+  "meta": {
+   "saved_at": 1792050537.1049066,
+   "exp": "P0-5",
+   "case": 2
+  }
+ },
+ "bb2063dfe4ecb358b871d6c8179a7117": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在坐标系：纵轴带刻度线，横轴为轴线",
+    "数据标记为离散圆点且无连线",
+    "图例标注 Series A",
+    "无子图标签、无多组坐标系、无面板分块迹象"
+   ],
+   "reason": "框内为单个完整的散点图，不属于更大组合中的子图"
+  },
+  "meta": {
+   "saved_at": 1792050540.5444648,
+   "exp": "P0-5",
+   "case": 3
+  }
+ },
+ "6da8dcdbe3aff378076cedf3d76ed903": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.96,
+   "evidence": [
+    "存在坐标系轴线与刻度标记",
+    "图例显示单个系列",
+    "数据表现为离散圆点标记",
+    "散点之间无连线结构",
+    "无子图标签或邻图裁断残余"
+   ],
+   "reason": "框内为单面板散点图，不属于多子图组合"
+  },
+  "meta": {
+   "saved_at": 1792050543.9858925,
+   "exp": "P0-5",
+   "case": 4
+  }
+ },
+ "1e71976aec38441c22a7f37e638c01d8": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在单组坐标轴与刻度轴标签",
+    "离散圆形数据标记无连线",
+    "左上角有图例标识 Series A",
+    "无子图标签与多坐标系迹象"
+   ],
+   "reason": "框内为单面板散点图，属于独立图表。"
+  },
+  "meta": {
+   "saved_at": 1792050547.8365955,
+   "exp": "P0-5",
+   "case": 5
+  }
+ },
+ "b2074699b0b08e66ac8bdee7d778eecc": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在左轴与底轴构成的坐标系",
+    "数据元素为竖直填充矩形柱体",
+    "无表格网格线或行列文本矩阵",
+    "无子图标签或多组独立坐标系痕迹"
+   ],
+   "reason": "框内为单一独立的柱状图，不属于多子图组合。"
+  },
+  "meta": {
+   "saved_at": 1792050550.908356,
+   "exp": "P0-5",
+   "case": 6
+  }
+ },
+ "f5e5ed4e6099e814ad457e475e3aa78a": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.97,
+   "evidence": [
+    "存在竖直轴线与水平基线构成的坐标系",
+    "数据标记为红色填充矩形柱体并排排列",
+    "无离散点、折线、箱体等其它图表形态",
+    "无子图标签、多组独立坐标系或邻图裁断残余"
+   ],
+   "reason": "框内是完整独立的单组柱状图，主体类型为 bar"
+  },
+  "meta": {
+   "saved_at": 1792050555.3625252,
+   "exp": "P0-5",
+   "case": 7
+  }
+ },
+ "3eff309a6ace0e65aaec6fd4562171dc": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.96,
+   "evidence": [
+    "存在竖直坐标轴与水平坐标轴构成单组坐标系",
+    "坐标系内为多个竖直红色填充矩形柱体",
+    "无行列网格线、无文本数字矩阵，排除表格",
+    "无子图标签、无多组独立坐标系迹象"
+   ],
+   "reason": "框内是单组坐标系下的柱状图，属于完整独立图表，无需切分"
+  },
+  "meta": {
+   "saved_at": 1792050559.527547,
+   "exp": "P0-5",
+   "case": 8
+  }
+ },
+ "ee1881668ebda0b437b03a5635687ae3": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.92,
+   "evidence": [
+    "存在 L 形坐标系：竖直轴线与水平基线相交",
+    "8 个竖直红色填充矩形柱体坐落在同一基线上",
+    "柱体等宽、间距均匀，无折线、无离散点标记",
+    "框内仅一组坐标系，无子图标签与邻图裁断残余"
+   ],
+   "reason": "框内为单组坐标系下的单面板竖直柱状图"
+  },
+  "meta": {
+   "saved_at": 1792050561.9969218,
+   "exp": "P0-5",
+   "case": 9
+  }
+ },
+ "59bfa12b17b2449a0976bff1665c6e97": {
+  "response": {
+   "kind": "table",
+   "chart_type": "na",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "false",
+   "confidence": 0.97,
+   "evidence": [
+    "框内主体为规则的行列网格线框结构",
+    "单元格内为文本/数字矩阵排布",
+    "无坐标系、轴线、刻度、数据标记、柱体或折线等图表要素",
+    "无子图标签或多组独立坐标系",
+    "表格有完整的外框线封底"
+   ],
+   "reason": "框内是一个完整的规则表格，不属于图表，也未在底部被截断。"
+  },
+  "meta": {
+   "saved_at": 1792050566.5858238,
+   "exp": "P0-5",
+   "case": 10
+  }
+ },
+ "133103cf8040ecd17db2d13918547a28": {
+  "response": {
+   "kind": "table",
+   "chart_type": "na",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "false",
+   "confidence": 0.95,
+   "evidence": [
+    "框内为规则网格线框，行列结构清晰",
+    "单元格内为数字文本矩阵",
+    "无坐标系、刻度、图例等图表要素",
+    "表格底部有完整封底框线"
+   ],
+   "reason": "框内是一个完整的数字表格，非图表，且底部未被截断"
+  },
+  "meta": {
+   "saved_at": 1792050570.9067397,
+   "exp": "P0-5",
+   "case": 13
+  }
+ },
+ "dfdf3f7f08b36963dc56ecf6e2452f2e": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": true,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "图内含 (a)(b)(c)(d) 四个子图标签",
+    "四个独立坐标系按 2×2 网格排布",
+    "各子图均为离散数据点标记",
+    "未见柱体、折线连线或表格网格结构"
+   ],
+   "reason": "框内为 2×2 多子图散点图组合"
+  },
+  "meta": {
+   "saved_at": 1792050574.146644,
+   "exp": "P0-5",
+   "case": 14
+  }
+ },
+ "988f6bb4cb4d975a6da206e6adea4d0e": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": true,
+   "table_truncated": "na",
+   "confidence": 0.9,
+   "evidence": [
+    "框内主体为离散散点标记，无连线",
+    "可见L形坐标轴与散点结构",
+    "子图标签 (b) 表明其属于更大组合",
+    "仅一组坐标系，无其他子图的数据内容"
+   ],
+   "reason": "框内为散点图，是更大组合中的单个子图 (b)，不应再切分"
+  },
+  "meta": {
+   "saved_at": 1792050589.000831,
+   "exp": "P0-5",
+   "case": 17
+  }
+ },
+ "44c5de73617f3259100451f945568c65": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.196,
+     "y": 0.789,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.264,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.316,
+     "y": 0.647,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.396,
+     "y": 0.8,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.462,
+     "y": 0.589,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.54,
+     "y": 0.716,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.592,
+     "y": 0.758,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.678,
+     "y": 0.442,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.73,
+     "y": 0.347,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.792,
+     "y": 0.484,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.85,
+     "y": 0.484,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.924,
+     "y": 0.789,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792051853.5589015,
+   "exp": "P0-1a"
+  }
+ },
+ "d65724ee3d6101eee4fed7fc9e6c8679": {
+  "response": {
+   "axis_side": "left",
+   "orientation": "outward",
+   "complete": true,
+   "missing_note": "",
+   "self_check": {
+    "pixel_monotonic": "pass",
+    "spacing_uniform": "pass",
+    "value_monotonic": "pass",
+    "value_regular": "pass",
+    "value_pixel_consistent": "pass",
+    "all_passed": true,
+    "fail_note": ""
+   },
+   "ticks": [
+    {
+     "value": "250",
+     "axis_pixel": 88,
+     "confident": true
+    },
+    {
+     "value": "200",
+     "axis_pixel": 158,
+     "confident": true
+    },
+    {
+     "value": "150",
+     "axis_pixel": 228,
+     "confident": true
+    },
+    {
+     "value": "100",
+     "axis_pixel": 298,
+     "confident": true
+    },
+    {
+     "value": "50",
+     "axis_pixel": 368,
+     "confident": true
+    },
+    {
+     "value": "0",
+     "axis_pixel": 438,
+     "confident": true
+    }
+   ],
+   "axis_semantics": {
+    "axis_title": "",
+    "unit": "",
+    "is_log": false,
+    "x_is_uniform": false
+   },
+   "gridline_positions_px": [
+    88,
+    158,
+    228,
+    298,
+    368,
+    438
+   ],
+   "series_inventory": [
+    {
+     "series_hint": "实心蓝色圆",
+     "approx_count": 12
+    }
+   ]
+  },
+  "meta": {
+   "saved_at": 1792051855.8695185,
+   "exp": "P0-1b"
+  }
+ },
+ "0d771a0072efacccde71cdb406cb50b9": {
+  "response": {
+   "scope": "全图",
+   "judge_type": "point_validity",
+   "scope_complete": true,
+   "missing_note": "",
+   "judgments": [
+    {
+     "ref": 1,
+     "x": 0.197,
+     "y": 0.289,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 2,
+     "x": 0.276,
+     "y": 0.287,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 3,
+     "x": 0.355,
+     "y": 0.67,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 4,
+     "x": 0.434,
+     "y": 0.498,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 5,
+     "x": 0.513,
+     "y": 0.55,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 6,
+     "x": 0.592,
+     "y": 0.557,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 7,
+     "x": 0.671,
+     "y": 0.62,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 8,
+     "x": 0.75,
+     "y": 0.23,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 9,
+     "x": 0.829,
+     "y": 0.491,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 10,
+     "x": 0.908,
+     "y": 0.298,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 11,
+     "x": 0.303,
+     "y": 0.857,
+     "verdict": "data_marker",
+     "reason": "空心绿圆位于数据区底部，为数据标记本体",
+     "confident": true
+    },
+    {
+     "ref": 12,
+     "x": 0.605,
+     "y": 0.857,
+     "verdict": "data_marker",
+     "reason": "空心绿圆位于数据区底部，为数据标记本体",
+     "confident": true
+    },
+    {
+     "ref": 13,
+     "x": 0.046,
+     "y": 0.632,
+     "verdict": "data_marker",
+     "reason": "空心绿圆位于数据区左侧，为数据标记本体",
+     "confident": true
+    },
+    {
+     "ref": 14,
+     "x": 0.046,
+     "y": 0.396,
+     "verdict": "data_marker",
+     "reason": "空心绿圆位于数据区左侧，为数据标记本体",
+     "confident": true
+    },
+    {
+     "ref": 15,
+     "x": 0.116,
+     "y": 0.046,
+     "verdict": "data_marker",
+     "reason": "空心绿圆位于数据区顶部，为数据标记本体",
+     "confident": true
+    },
+    {
+     "ref": 16,
+     "x": 0.192,
+     "y": 0.046,
+     "verdict": "data_marker",
+     "reason": "空心绿圆位于数据区顶部，为数据标记本体",
+     "confident": true
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792051860.0305896,
+   "exp": "P0-2"
+  }
+ },
+ "ce696e0ffa708ca06ccd7e01e7c62ffe": {
+  "response": {
+   "scope": "全图",
+   "judge_type": "point_validity",
+   "scope_complete": true,
+   "missing_note": "",
+   "judgments": [
+    {
+     "ref": 1,
+     "x": 0.434,
+     "y": 0.58,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 2,
+     "x": 0.513,
+     "y": 0.364,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 3,
+     "x": 0.592,
+     "y": 0.287,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 4,
+     "x": 0.671,
+     "y": 0.559,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 5,
+     "x": 0.75,
+     "y": 0.279,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 6,
+     "x": 0.829,
+     "y": 0.282,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 7,
+     "x": 0.908,
+     "y": 0.588,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 8,
+     "x": 0.242,
+     "y": 0.184,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 9,
+     "x": 0.321,
+     "y": 0.561,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 10,
+     "x": 0.4,
+     "y": 0.405,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 11,
+     "x": 0.368,
+     "y": 0.857,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 12,
+     "x": 0.046,
+     "y": 0.514,
+     "verdict": "data_marker",
+     "reason": "实心蓝圆与系列1一致，位于数据区",
+     "confident": true
+    },
+    {
+     "ref": 13,
+     "x": 0.116,
+     "y": 0.046,
+     "verdict": "legend_icon",
+     "reason": "实心蓝圆但位于顶部图例行内，全局上下文为图例符号",
+     "confident": true
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792051885.1895847,
+   "exp": "P0-4-verify"
+  }
+ },
+ "017a0c6c79d3965f74c74ef5e03a3dc1": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.222,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.278,
+     "y": 0.556,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.361,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.417,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.528,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.611,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.694,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.75,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.806,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.889,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792051888.5077138,
+   "exp": "P0-4-relocate",
+   "ref": 13
+  }
+ },
+ "8453aa77b97bf2672e1e4bae463b38c8": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在坐标系轴线与刻度",
+    "离散数据标记（点）无连线",
+    "图例标注 Series A"
+   ],
+   "reason": "框内为单面板散点图，无子图组合迹象"
+  },
+  "meta": {
+   "saved_at": 1792051890.64985,
+   "exp": "P0-5",
+   "case": 1
+  }
+ },
+ "d45ba1d81f7d97036cca0cf763cf9886": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在纵轴轴线与刻度标签",
+    "图例标注 Series A",
+    "数据为离散圆点标记，无连线",
+    "无子图标签或邻图裁断残余"
+   ],
+   "reason": "框内为单面板散点图，含坐标轴、图例与离散数据点"
+  },
+  "meta": {
+   "saved_at": 1792051892.6294432,
+   "exp": "P0-5",
+   "case": 2
+  }
+ },
+ "4588ffbc7c2330fdf549a314f1adac9b": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在纵轴轴线与刻度标签",
+    "图例标注 Series A",
+    "数据为离散圆点标记，无连线",
+    "无网格线框与行列文本矩阵"
+   ],
+   "reason": "框内为单面板散点图，含坐标系、图例与离散数据点"
+  },
+  "meta": {
+   "saved_at": 1792051894.8478029,
+   "exp": "P0-5",
+   "case": 3
+  }
+ },
+ "c27aa3546a6085108cdcd9f175790fdd": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在纵轴轴线与刻度标签",
+    "图例标注 Series A",
+    "数据为离散圆点标记，无连线",
+    "无子图标签或邻图裁断残余"
+   ],
+   "reason": "框内为单组坐标系散点图，属完整独立图表"
+  },
+  "meta": {
+   "saved_at": 1792051896.5478854,
+   "exp": "P0-5",
+   "case": 4
+  }
+ },
+ "dbd902183c867374c859abb6767948bb": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在纵轴轴线与刻度标记",
+    "数据为离散圆点标记，无连线",
+    "左上角有图例标识 Series A",
+    "无网格线框与行列文本矩阵"
+   ],
+   "reason": "框内为单组坐标系的散点图，非表格，无多子图或截断迹象"
+  },
+  "meta": {
+   "saved_at": 1792051898.4707928,
+   "exp": "P0-5",
+   "case": 5
+  }
+ },
+ "ab1d981a544038f56a993e7400e01f1c": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在L形坐标系轴线",
+    "8个竖直红色填充矩形柱体",
+    "无图例、无子图标签、无邻图裁断残余"
+   ],
+   "reason": "框内为单面板竖直柱状图"
+  },
+  "meta": {
+   "saved_at": 1792051900.3103666,
+   "exp": "P0-5",
+   "case": 6
+  }
+ },
+ "975d7e5751c4381efd37f99374e0304f": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "框内为单组坐标系",
+    "可见竖直轴线与水平基线",
+    "数据以竖直填充矩形柱体呈现",
+    "无子图标签或邻图裁断残余"
+   ],
+   "reason": "框内为单个完整柱状图，无多子图或截断迹象"
+  },
+  "meta": {
+   "saved_at": 1792051901.990662,
+   "exp": "P0-5",
+   "case": 7
+  }
+ },
+ "a9083344ef911b1f7569e9297acd7c38": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "存在L形坐标系轴线",
+    "8个竖直红色填充矩形柱体",
+    "无子图标签或邻图裁断残余"
+   ],
+   "reason": "框内为单组坐标系下的柱状图"
+  },
+  "meta": {
+   "saved_at": 1792051904.0694835,
+   "exp": "P0-5",
+   "case": 8
+  }
+ },
+ "5f3b4db8866decda78f592bc5ecf2f6f": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "框内为单组坐标系，含竖直轴线与水平基线",
+    "数据以竖直填充矩形柱体呈现，无折线或离散点标记",
+    "无子图标签、无多组独立坐标系、无内容分块迹象"
+   ],
+   "reason": "框内为单个完整柱状图，无组合子图迹象"
+  },
+  "meta": {
+   "saved_at": 1792051906.229657,
+   "exp": "P0-5",
+   "case": 9
+  }
+ },
+ "d6ecd22fad0331456534acd9ecd8d913": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "bar",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "框内为单组坐标系",
+    "可见竖直柱体（填充矩形）",
+    "无离散数据标记或折线",
+    "无子图标签或邻图裁断残余"
+   ],
+   "reason": "框内为单面板竖直柱状图，属完整独立图"
+  },
+  "meta": {
+   "saved_at": 1792051908.0304968,
+   "exp": "P0-5",
+   "case": 10
+  }
+ },
+ "ab121807a6a5a2774ef0aaf3700a2459": {
+  "response": {
+   "kind": "table",
+   "chart_type": "na",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "false",
+   "confidence": 0.95,
+   "evidence": [
+    "完整网格线框构成行列结构",
+    "单元格内为数字文本矩阵",
+    "四周边框完整封底"
+   ],
+   "reason": "框内为完整封闭的4×4数字表格，无截断迹象"
+  },
+  "meta": {
+   "saved_at": 1792051909.7298462,
+   "exp": "P0-5",
+   "case": 11
+  }
+ },
+ "3a948caf67b38ffc1e59bb96d22a57c3": {
+  "response": {
+   "kind": "table",
+   "chart_type": "na",
+   "is_multi_panel": false,
+   "no_split": false,
+   "table_truncated": "true",
+   "confidence": 0.9,
+   "evidence": [
+    "规则网格线框构成行列结构",
+    "单元格内为数字文本矩阵",
+    "无坐标系、刻度、图例等图表要素",
+    "最后一行数据紧贴框底边且无封底框线"
+   ],
+   "reason": "框内为规则网格数字矩阵表格，底部被截断"
+  },
+  "meta": {
+   "saved_at": 1792051911.547956,
+   "exp": "P0-5",
+   "case": 15
+  }
+ },
+ "4a47700f004c7d8a7a85ea3a31891da1": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": true,
+   "no_split": false,
+   "table_truncated": "na",
+   "confidence": 0.95,
+   "evidence": [
+    "图内含 (a)(b)(c)(d) 四个子图标签",
+    "四个独立坐标系按 2×2 网格分布",
+    "各子图内为离散数据点，无连线"
+   ],
+   "reason": "框内为 2×2 四子图散点图组合"
+  },
+  "meta": {
+   "saved_at": 1792051913.469265,
+   "exp": "P0-5",
+   "case": 16
+  }
+ },
+ "21952c1de88bb60da19e40ff9035c614": {
+  "response": {
+   "kind": "chart",
+   "chart_type": "scatter",
+   "is_multi_panel": false,
+   "no_split": true,
+   "table_truncated": "na",
+   "confidence": 0.85,
+   "evidence": [
+    "框内为单组 L 形坐标系",
+    "可见离散圆点数据标记，无连线",
+    "子图标签 (b) 属于更大网格",
+    "框内仅一个完整子图，无其他子图内容"
+   ],
+   "reason": "框内是组合图中的单个散点子图，不应再切分"
+  },
+  "meta": {
+   "saved_at": 1792051915.4106584,
+   "exp": "P0-5",
+   "case": 19
+  }
+ },
+ "7e8835c62df3b4c2a20505c85ffa1815": {
+  "response": {
+   "scope": "全图",
+   "judge_type": "point_validity",
+   "scope_complete": true,
+   "missing_note": "",
+   "judgments": [
+    {
+     "ref": 1,
+     "x": 0.197,
+     "y": 0.289,
+     "verdict": "data_marker",
+     "reason": "实心圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 2,
+     "x": 0.276,
+     "y": 0.287,
+     "verdict": "data_marker",
+     "reason": "实心圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 3,
+     "x": 0.355,
+     "y": 0.67,
+     "verdict": "data_marker",
+     "reason": "实心圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 4,
+     "x": 0.434,
+     "y": 0.498,
+     "verdict": "data_marker",
+     "reason": "实心圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 5,
+     "x": 0.513,
+     "y": 0.55,
+     "verdict": "data_marker",
+     "reason": "实心圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 6,
+     "x": 0.592,
+     "y": 0.557,
+     "verdict": "data_marker",
+     "reason": "实心圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 7,
+     "x": 0.671,
+     "y": 0.62,
+     "verdict": "data_marker",
+     "reason": "实心圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 8,
+     "x": 0.75,
+     "y": 0.23,
+     "verdict": "data_marker",
+     "reason": "实心圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 9,
+     "x": 0.829,
+     "y": 0.491,
+     "verdict": "data_marker",
+     "reason": "实心圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 10,
+     "x": 0.908,
+     "y": 0.298,
+     "verdict": "data_marker",
+     "reason": "实心圆点位于数据区，与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 11,
+     "x": 0.303,
+     "y": 0.857,
+     "verdict": "axis_tick_mark",
+     "reason": "位于x轴线上，无数据标记本体，应为轴线刻度标记",
+     "confident": true
+    },
+    {
+     "ref": 12,
+     "x": 0.605,
+     "y": 0.857,
+     "verdict": "axis_tick_mark",
+     "reason": "位于x轴线上，无数据标记本体，应为轴线刻度标记",
+     "confident": true
+    },
+    {
+     "ref": 13,
+     "x": 0.046,
+     "y": 0.632,
+     "verdict": "axis_tick_mark",
+     "reason": "位于y轴线上，无数据标记本体，应为轴线刻度标记",
+     "confident": true
+    },
+    {
+     "ref": 14,
+     "x": 0.046,
+     "y": 0.396,
+     "verdict": "axis_tick_mark",
+     "reason": "位于y轴线上，无数据标记本体，应为轴线刻度标记",
+     "confident": true
+    },
+    {
+     "ref": 15,
+     "x": 0.116,
+     "y": 0.046,
+     "verdict": "legend_icon",
+     "reason": "位于顶部左侧图例区域，实心圆符号与系列1标记形态一致",
+     "confident": true
+    },
+    {
+     "ref": 16,
+     "x": 0.192,
+     "y": 0.046,
+     "verdict": "text",
+     "reason": "位于顶部左侧文本“Strain A”区域内，墨迹为文本笔画",
+     "confident": true
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053003.914797,
+   "exp": "P0-2"
+  }
+ },
+ "863e031d41892f3d3b3823dfd361b2f7": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.222,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.278,
+     "y": 0.556,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.389,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.444,
+     "y": 0.667,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.556,
+     "y": 0.333,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.611,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.722,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.778,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.833,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.889,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053097.6426198,
+   "exp": "P0-4-relocate",
+   "ref": 1
+  }
+ },
+ "4405b3fdf9b00275733ea28f0ea171d7": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.222,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.278,
+     "y": 0.556,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.389,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.444,
+     "y": 0.333,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.556,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.611,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.722,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.778,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.722,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.778,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053100.911585,
+   "exp": "P0-4-relocate",
+   "ref": 2
+  }
+ },
+ "5b32d7f9169ab936d5334cff248a5d05": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.222,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.278,
+     "y": 0.556,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.361,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.417,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.528,
+     "y": 0.333,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.611,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.694,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.75,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.833,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.889,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053103.9927711,
+   "exp": "P0-4-relocate",
+   "ref": 3
+  }
+ },
+ "2513dab5fd8d20f17c1d3ab0e4f151ae": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.222,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.278,
+     "y": 0.556,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.361,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.417,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.5,
+     "y": 0.333,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.611,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.694,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.75,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.833,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.917,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053107.2738156,
+   "exp": "P0-4-relocate",
+   "ref": 4
+  }
+ },
+ "ff59f13e57b266b5e39907f9a1fbd23f": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.222,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.278,
+     "y": 0.556,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.361,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.417,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.5,
+     "y": 0.333,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.611,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.694,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.75,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.833,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.917,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053110.4736173,
+   "exp": "P0-4-relocate",
+   "ref": 5
+  }
+ },
+ "2a6c38d64b9103676c909107b8761f65": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.222,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.278,
+     "y": 0.556,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.389,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.444,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.556,
+     "y": 0.333,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.667,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.722,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.778,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.833,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.889,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053113.473519,
+   "exp": "P0-4-relocate",
+   "ref": 6
+  }
+ },
+ "a25a23661a42237ba9ed3aaac143e16d": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.222,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.278,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.361,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.417,
+     "y": 0.583,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.528,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.611,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.694,
+     "y": 0.583,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.75,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.833,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.917,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053116.5527077,
+   "exp": "P0-4-relocate",
+   "ref": 7
+  }
+ },
+ "b834a6eba735113d8aa5963f48345227": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.222,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.278,
+     "y": 0.556,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.361,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.417,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.528,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.611,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.694,
+     "y": 0.556,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.75,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.806,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.889,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053119.672661,
+   "exp": "P0-4-relocate",
+   "ref": 8
+  }
+ },
+ "3ae51d867102c1c73111aa1d372f7a7c": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.251,
+     "y": 0.391,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.251,
+     "y": 0.391,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.251,
+     "y": 0.391,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.251,
+     "y": 0.391,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.251,
+     "y": 0.391,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.251,
+     "y": 0.391,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.251,
+     "y": 0.391,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.251,
+     "y": 0.391,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.251,
+     "y": 0.391,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.251,
+     "y": 0.391,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053122.6805565,
+   "exp": "P0-4-relocate",
+   "ref": 9
+  }
+ },
+ "27e1f6330171ef2ccd54e25b68ef096b": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.222,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.278,
+     "y": 0.556,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.361,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.417,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.528,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.611,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.694,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.75,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.806,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.917,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053126.1625142,
+   "exp": "P0-4-relocate",
+   "ref": 10
+  }
+ },
+ "ed94eb675b68a227bc48a60bfb409b8e": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.298,
+     "y": 0.438,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.383,
+     "y": 0.573,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.468,
+     "y": 0.438,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.553,
+     "y": 0.37,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.638,
+     "y": 0.302,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.723,
+     "y": 0.37,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.808,
+     "y": 0.302,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.893,
+     "y": 0.302,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.978,
+     "y": 0.438,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053129.312803,
+   "exp": "P0-4-relocate",
+   "ref": 11
+  }
+ },
+ "63d89a92aeb540f664a902e2b7f8b62f": {
+  "response": {
+   "scope": "全图",
+   "scope_complete": true,
+   "missing_note": "",
+   "points": [
+    {
+     "x": 0.222,
+     "y": 0.222,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.278,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.361,
+     "y": 0.444,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.417,
+     "y": 0.583,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.528,
+     "y": 0.389,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.611,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.694,
+     "y": 0.583,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.75,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.833,
+     "y": 0.278,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    },
+    {
+     "x": 0.917,
+     "y": 0.611,
+     "series_index": 1,
+     "on_gridline": false,
+     "grid_value": "",
+     "confident": true,
+     "overlap_suspected": false,
+     "occlusion_suspected": false
+    }
+   ],
+   "uncertain_regions": []
+  },
+  "meta": {
+   "saved_at": 1792053132.5568058,
+   "exp": "P0-4-relocate",
+   "ref": 12
+  }
+ }
+}

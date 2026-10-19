@@ -438,6 +438,16 @@ def export_workbench(project, engine, output_dir: Path, base_name: str = "workbe
                       entry.get("field", ""), entry.get("original"),
                       entry.get("corrected"), entry.get("reason", ""),
                       entry.get("timestamp", "")])
+    # 【§九-3】任何含自动删点的导出，Corrections 必附逐点对账（像素/值/理由）
+    for target in project.targets:
+        for panel in target.panels:
+            for w in panel.warnings:
+                if w.get("code") == "VLM_AUTO_DELETED":
+                    sheet.append([target.target_id, panel.label,
+                                  w.get("series", ""), w.get("point_id", ""),
+                                  "auto_delete", w.get("original", ""),
+                                  "（已删除）", w.get("reason", ""),
+                                  w.get("timestamp", "")])
 
     # ---- Warnings
     sheet = workbook.create_sheet("Warnings")

@@ -27,6 +27,153 @@ def ndarray_to_pixmap(image: np.ndarray) -> QPixmap:
     return pixmap
 
 
+# ---------------------------------------------------------------- 【V4 §5.5】修改来源颜色体系（定标/取点两页同一套）
+SOURCE_COLORS = {
+    "manual": "#27ae60",         # 绿：人工修改
+    "vlm_fix": "#e67e22",        # 橙：VLM/LLM 自动修正
+    "vlm_proposed": "#2980b9",   # 蓝：B 路径 VLM 新增点
+    "cv_snapped": "#8e44ad",     # 紫：CV 校正（延长线吸附等）
+    "suggest_delete": "#c0392b", # 红：建议删除（未执行）
+}
+SOURCE_LEGEND_HTML = (
+    f"<span style='color:{SOURCE_COLORS['manual']}'>■ 人工</span>&nbsp;&nbsp;"
+    f"<span style='color:{SOURCE_COLORS['vlm_fix']}'>■ 自动修正</span>&nbsp;&nbsp;"
+    f"<span style='color:{SOURCE_COLORS['vlm_proposed']}'>■ VLM新增</span>&nbsp;&nbsp;"
+    f"<span style='color:{SOURCE_COLORS['cv_snapped']}'>■ CV校正</span>&nbsp;&nbsp;"
+    f"<span style='color:{SOURCE_COLORS['suggest_delete']}'>■ 建议删除</span>"
+)
+
+
+def point_mod_style(point) -> tuple[str, str]:
+    """点的修改来源 → (显示色, 状态标签)；优先级 人工>建议删除>自动修正>
+    VLM新增>CV校正；无标记返回 ("","")（用系列默认色）。颜色不持久化，
+    渲染时从元数据映射（§5.5 硬规则 1）。"""
+    from app.workbench.models import ReviewState
+
+    extra = point.extra or {}
+    if (point.source == "manual"
+            or point.review_state in (ReviewState.MANUAL_CORRECTED,
+                                      ReviewState.CONFIRMED)):
+        return SOURCE_COLORS["manual"], "人工"
+    if extra.get("suggest_delete"):
+        return SOURCE_COLORS["suggest_delete"], "建议删除"
+    if extra.get("vlm_auto_fix"):
+        return SOURCE_COLORS["vlm_fix"], "自动修正"
+    if point.source == "vlm_proposed" or extra.get("vlm_proposed"):
+        return SOURCE_COLORS["vlm_proposed"], "VLM新增"
+    if extra.get("cv_snapped"):
+        return SOURCE_COLORS["cv_snapped"], "CV校正"
+    return "", ""
+
+
+def tick_mod_style(tick) -> tuple[str, str]:
+    """刻度的修改来源 → (显示色, 标签)。"""
+    if tick.source == "manual":
+        return SOURCE_COLORS["manual"], "人工"
+    if tick.source == "vlm":
+        return SOURCE_COLORS["vlm_fix"], "VLM"
+    if tick.source == "cv_snap":
+        return SOURCE_COLORS["cv_snapped"], "CV"
+    return "", ""
+
+
+class ResizableRectItem(QGraphicsRectItem):
+    """【V4】可拖裁剪框（截图式）：8 手柄缩放 + 整体拖动。
+
+    拖动期间纯显示（虚线橙框，不改数据）；释放时回调 on_edited(rect)——
+    "你裁图我判定，我修改，我确定"：确认重算由页面的「确认裁剪范围」按钮
+    触发，不在拖动路径上。
+    """
+
+    HANDLE = 9
+
+    def __init__(self, rect: QRectF, on_edited=None, parent=None) -> None:
+        super().__init__(rect, parent)
+        self._on_edited = on_edited
+        self._mode = ""
+        self._origin_rect = QRectF()
+        self._press_scene = QPointF()
+        self.setAcceptHoverEvents(True)
+        # 【UX 修复】Selectable 接收鼠标；Movable=False（自管移动，防 scene
+        # 内置拖动与自定义 resize 冲突造成双重位移）
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, False)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
+        self.setPen(QPen(QColor("#e67e22"), 2, Qt.PenStyle.DashLine))
+        self.setZValue(25)
+
+    def shape(self):
+        """覆盖默认（QGraphicsRectItem 只返回轮廓线）：返回填充矩形使
+        内部点击也能选中/拖动。"""
+        from PySide6.QtGui import QPainterPath
+        path = QPainterPath()
+        path.addRect(self.rect().adjusted(-8, -8, 8, 8))  # 扩 8px 含手柄
+        return path
+
+    def _handles(self) -> dict:
+        r = self.rect()
+        return {
+            "nw": r.topLeft(), "n": QPointF(r.center().x(), r.top()),
+            "ne": r.topRight(), "e": QPointF(r.right(), r.center().y()),
+            "se": r.bottomRight(), "s": QPointF(r.center().x(), r.bottom()),
+            "sw": r.bottomLeft(), "w": QPointF(r.left(), r.center().y()),
+        }
+
+    def _hit_handle(self, pos) -> str:
+        for key, pt in self._handles().items():
+            if (pos - pt).manhattanLength() <= self.HANDLE + 3:
+                return key
+        return ""
+
+    def hoverMoveEvent(self, event) -> None:  # noqa: N802
+        key = self._hit_handle(event.pos())
+        shapes = {"": Qt.CursorShape.SizeAllCursor,
+                  "n": Qt.CursorShape.SizeVerCursor, "s": Qt.CursorShape.SizeVerCursor,
+                  "e": Qt.CursorShape.SizeHorCursor, "w": Qt.CursorShape.SizeHorCursor,
+                  "nw": Qt.CursorShape.SizeFDiagCursor, "se": Qt.CursorShape.SizeFDiagCursor,
+                  "ne": Qt.CursorShape.SizeBDiagCursor, "sw": Qt.CursorShape.SizeBDiagCursor}
+        self.setCursor(shapes[key])
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        self._mode = self._hit_handle(event.pos()) or "move"
+        self._origin_rect = QRectF(self.rect())
+        self._press_scene = event.scenePos()
+        event.accept()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if not self._mode:
+            event.ignore()
+            return
+        delta = event.scenePos() - self._press_scene
+        rect = QRectF(self._origin_rect)
+        mode = self._mode
+        if mode == "move":
+            rect.translate(delta)
+        else:
+            if "w" in mode:
+                rect.setLeft(rect.left() + delta.x())
+            if "e" in mode:
+                rect.setRight(rect.right() + delta.x())
+            if "n" in mode:
+                rect.setTop(rect.top() + delta.y())
+            if "s" in mode:
+                rect.setBottom(rect.bottom() + delta.y())
+        self.setRect(rect.normalized())
+        event.accept()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if self._mode:
+            self._mode = ""
+            if self._on_edited:
+                self._on_edited(self.rect().normalized())
+
+    def paint(self, painter, option, widget=None) -> None:  # noqa: N802
+        super().paint(painter, option, widget)
+        painter.setPen(QPen(QColor("#e67e22"), 1))
+        painter.setBrush(QBrush(QColor("#f0ad4e")))
+        for pt in self._handles().values():
+            painter.drawRect(QRectF(pt.x() - 3.5, pt.y() - 3.5, 7, 7))
+
+
 class ChartImageView(QGraphicsView):
     """图像视图：zoom/pan/click/rubber-band 拖选。"""
 
@@ -39,10 +186,15 @@ class ChartImageView(QGraphicsView):
         self.setScene(self._scene)
         self._pixmap_item: Optional[QGraphicsPixmapItem] = None
         self.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
+        # 【V4 批次1 A7 修复】默认 NoDrag（编辑优先）：ScrollHandDrag/RubberBandDrag
+        # 模式下视图吞掉鼠标按下做平移/橡皮筋，图元（刻度圈/点圈/裁剪框）
+        # 收不到任何鼠标事件——"图上内容全灭"根因。平移改中键拖动。
+        self.setDragMode(QGraphicsView.DragMode.NoDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self._rubber_mode = False
         self._zoom = 1.0
+        self._panning = False
+        self._pan_pos = None
 
     # ------------------------------------------------------------------ 图像
 
@@ -94,7 +246,7 @@ class ChartImageView(QGraphicsView):
         self._rubber_mode = enabled
         self.setDragMode(
             QGraphicsView.DragMode.RubberBandDrag if enabled
-            else QGraphicsView.DragMode.ScrollHandDrag
+            else QGraphicsView.DragMode.NoDrag   # 【A7】恢复编辑优先（非平移）
         )
 
     def zoom_in(self, factor: float = 1.25) -> None:
@@ -138,10 +290,79 @@ class ChartImageView(QGraphicsView):
 
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
+        # 中键 = 平移；左键空白处 = 平移（用户钦定交互：点中图元=拖图元，
+        # 空白=移动工作图）；空白单击（<4px）仍发 clicked（添加刻度/点依赖）
+        if event.button() == Qt.MouseButton.MiddleButton:
+            self._start_pan(event)
+            event.accept()
+            return
+        if (event.button() == Qt.MouseButton.LeftButton
+                and not self._rubber_mode
+                and not self._interactive_item_at(event.position().toPoint())):
+            self._start_pan(event, remember_click=True)
+            event.accept()
+            return
         self._press_pos = event.position().toPoint()
         super().mousePressEvent(event)
 
+    def _interactive_item_at(self, pos):
+        """该点是否压着可交互图元（刻度圈/点圈/裁剪框）——穿透判定：
+        十字线(z30)/高亮环/文字标签叠在圈上时，itemAt 只返回最顶层，
+        会把"点中了圈"误判成空白（实测十字线挡住拖动）。背景 pixmap、
+        线条、标签一律不算。"""
+        from PySide6.QtWidgets import QGraphicsItem as _QGI
+
+        try:
+            stack = self.items(pos)
+        except Exception:
+            return False
+        for item in stack:
+            if isinstance(item, (MovableMarker, ResizableRectItem)):
+                if (isinstance(item, MovableMarker)
+                        and item.acceptedMouseButtons()
+                        == Qt.MouseButton.NoButton):
+                    continue          # 高亮环等鼠标穿透件，不算交互层
+                return True
+        return False
+
+    def _start_pan(self, event, remember_click: bool = False) -> None:
+        self._panning = True
+        self._pan_pos = event.position()
+        self._pan_start = event.position().toPoint()
+        self._pan_remember_click = remember_click
+        self.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def _end_pan(self, event) -> None:
+        self._panning = False
+        self._pan_pos = None
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if self._panning and self._pan_pos is not None:
+            h, v = self.horizontalScrollBar(), self.verticalScrollBar()
+            delta = event.position() - self._pan_pos
+            self._pan_pos = event.position()
+            h.setValue(int(h.value() - delta.x()))
+            v.setValue(int(v.value() - delta.y()))
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if (event.button() in (Qt.MouseButton.MiddleButton,
+                               Qt.MouseButton.LeftButton) and self._panning):
+            was_left = event.button() == Qt.MouseButton.LeftButton
+            start = getattr(self, "_pan_start", None)
+            self._end_pan(event)
+            # 左键空白单击（几乎没动）→ 仍按空白单击发 clicked
+            if (was_left and getattr(self, "_pan_remember_click", False)
+                    and start is not None
+                    and (event.position().toPoint() - start).manhattanLength() < 4
+                    and not self._rubber_mode):
+                scene_pos = self.mapToScene(event.position().toPoint())
+                self.clicked.emit(float(scene_pos.x()), float(scene_pos.y()))
+            event.accept()
+            return
         # 单击（按下/释放位移 <4px 且非框选/拖动图元）→ clicked 信号
         press = getattr(self, "_press_pos", None)
         if press is not None:
@@ -175,10 +396,16 @@ class MovableMarker(QObject, QGraphicsEllipseItem):
 
     moved = Signal(float, float)
     clicked_marker = Signal()
+    position_changing = Signal(float, float)   # 拖动全程实时发（十字线跟随用）
 
     def __init__(self, x: float, y: float, radius: float = 7.0, color: str = "#e74c3c") -> None:
         QObject.__init__(self)
-        QGraphicsEllipseItem.__init__(self, x - radius, y - radius, radius * 2, radius * 2)
+        # 【V4 批次1 A7 二层修复】椭圆画在图元局部 (0,0,2r,2r)，位置用 setPos：
+        # 真实圆心恒等于 pos + (radius, radius)——与 mouseReleaseEvent 的
+        # moved 坐标计算一致。旧写法 rect 画在 (x-r, y-r) 而 pos=(0,0)，
+        # 拖动后 moved 发出 pos+(r,r) 的错位坐标（视觉拖对了、数值全错）。
+        QGraphicsEllipseItem.__init__(self, 0.0, 0.0, radius * 2, radius * 2)
+        self.setPos(x - radius, y - radius)
         self.setPen(QPen(QColor(color), 2))
         self.setBrush(QBrush(QColor(0, 0, 0, 0)))
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
@@ -199,6 +426,16 @@ class MovableMarker(QObject, QGraphicsEllipseItem):
     def mousePressEvent(self, event) -> None:  # noqa: N802
         self._press_center = (event.scenePos().x(), event.scenePos().y())
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        """拖动全程实时上报新圆心（scene 坐标）——供十字线实时跟随。
+
+        不用 itemChange：在其回调内增删场景图元是 Qt 未定义行为
+        （实测坐标被污染，拖点跳到 -46px）。"""
+        super().mouseMoveEvent(event)
+        if self._press_center is not None:
+            center = self.pos() + QPointF(self._radius, self._radius)
+            self.position_changing.emit(center.x(), center.y())
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         super().mouseReleaseEvent(event)

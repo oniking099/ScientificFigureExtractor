@@ -4,5 +4,5 @@
 # GUI 标题栏 / 导出 Traceability / 工程文件均读它。
 # 2026-10-12 用户已宣布 V3（V3 通用化重构线）；BUILD_DATE 随发版刷新，
 # 标题栏显示 = 版本自验入口（此前 V2/2026-10-05 旧常量曾让用户误判装了旧版）
-APP_VERSION = "V3"
-APP_BUILD_DATE = "2026-10-12"
+APP_VERSION = "V4"
+APP_BUILD_DATE = "2026-10-17"

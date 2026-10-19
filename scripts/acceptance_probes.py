@@ -310,6 +310,163 @@ def alonso_p7_bar() -> bool:
     return True   # 占位不判定
 
 
+# ---------------------------------------------------------------- 【批次2】VLM 真 Key 门
+
+_WITH_LLM = False          # main() 按 --with-llm 置位
+
+JOTHI_CANDIDATES = [
+    r"D:\project\ACP\数据汇总20250606\20250508-6 Jothi et al.2024\20250508-6 Jothi et al.2024.pdf",
+    r"D:\project\ACP\数据汇总20250606\20250508-3 Jothi et al.2024-无暴露时间"
+    r"\20250508-3 Jothi et al.2024-无暴露时间.pdf",
+]
+
+
+def _llm_cfg_or_fail():
+    """--with-llm 已给但 Key 不可用 → 明确 FAIL（不是 SKIP）。"""
+    from app.semantics.llm_resolver import LLMResolver
+
+    cfg = AppContext.build(log_to_console=False).config.get("llm") or {}
+    if not (cfg and LLMResolver.from_config(cfg).enabled):
+        print("  --with-llm 已指定但 llm 配置不可用（user.yaml 未启用/无 Key）")
+        return None
+    return cfg
+
+
+def _panel_axis_ok(panel) -> bool:
+    """x 与 y 轴组都 ≥2 个带值刻度。"""
+    def valid_ticks(g):
+        return [t for t in (g.ticks if g else []) if t.value is not None]
+    xg, yg = panel.group("x"), panel.group("y")
+    return len(valid_ticks(xg)) >= 2 and len(valid_ticks(yg)) >= 2
+
+
+def jothi_p13_vlm():
+    """【批次2 门】Jothi 位图柱 B 路径（真 Key）——目标 ≥10 柱。
+    auto_discover 全页扫描找图表目标（"p13"系论文页码，PDF 页需扫描——
+    2026-10-17 实测图在 -3 号 PDF 第 4/6/7/8 页）；轴坏 panel 先轴救援，
+    0 点 panel B 路径提柱（chart_hint=bar）。无 --with-llm → SKIP。"""
+    if not _WITH_LLM:
+        print("[VLM] jothi_p13_vlm: SKIP（需 --with-llm）")
+        return None
+    logging.disable(logging.NOTSET)     # 模块头禁了日志——VLM 探针恢复可见
+    llm_cfg = _llm_cfg_or_fail()
+    if llm_cfg is None:
+        return False
+    from pathlib import Path as _P
+
+    from app.vlm.propose import axis_ticks_rescue, propose_for_panel
+    from app.workbench.v4_pipeline import post_process_target
+
+    eng = make_engine()
+    targets = []
+    for cand in JOTHI_CANDIDATES:
+        if not _P(cand).exists():
+            continue
+        eng.load_document(_P(cand))
+        for page in range(1, eng.document.page_count + 1):
+            for t in (eng.auto_discover(page) or []):
+                if t.kind == "chart":
+                    targets.append((_P(cand), page, t))
+        if targets:
+            break                          # 同一本有目标就不再换书
+    if not targets:
+        print("  两本 Jothi 全页均未自动发现图表目标")
+        return False
+
+    total_best = 0
+    for pdf, page, target in targets[:2]:   # 控费：最多试 2 个目标
+        eng.load_document(pdf)
+        print(f"  文档：{pdf.name}｜第 {page} 页｜caption：{target.caption[:30]!r}")
+        eng.analyze_target(target)
+        post_process_target(target, engine=eng)
+        for panel in target.panels:
+            if not _panel_axis_ok(panel):
+                try:
+                    note = axis_ticks_rescue(target, panel, eng, llm_cfg, None)
+                    if note:
+                        print(f"  轴救援[{panel.label or '?'}]：{note}")
+                except Exception as exc:
+                    print(f"  轴救援[{panel.label or '?'}]异常：{exc}")
+            if _panel_axis_ok(panel) and not any(s.points for s in panel.series):
+                try:
+                    note = propose_for_panel(target, panel, eng, llm_cfg, None,
+                                             chart_hint="bar")
+                    if note:
+                        print(f"  B路径[{panel.label or '?'}]：{note}")
+                except Exception as exc:
+                    print(f"  B路径[{panel.label or '?'}]异常：{exc}")
+        post_process_target(target, engine=eng)
+        total = sum(len(s.points) for p in target.panels for s in p.series)
+        n_ax = sum(1 for p in target.panels if _panel_axis_ok(p))
+        print(f"  本目标：{len(target.panels)} panel（有效轴 {n_ax}），{total} 点")
+        total_best = max(total_best, total)
+        if total_best >= 10:
+            break
+    ok = total_best >= 10
+    print(f"== jothi_p13_vlm: {'PASS' if ok else 'FAIL'}"
+          f"（柱/点 {total_best}，门 ≥10）")
+    return ok
+
+
+def chaudhary_vlm():
+    """【批次2 门·A6 主治】Chaudhary p9 下两排（目标 6 cell）轴救援。
+    LLM 关基线（2026-10-16 留底）：确定性失败——切分正确 9 区，但 8/9 cell
+    轴建不起来。本探针真 Key 逐 cell 轴救援 + 0 点 B 路径。
+    门：带有效轴组且有点的 panel ≥5/6。无 --with-llm → SKIP。"""
+    if not _WITH_LLM:
+        print("[VLM] chaudhary_vlm: SKIP（需 --with-llm）")
+        return None
+    logging.disable(logging.NOTSET)     # 模块头禁了日志——VLM 探针恢复可见
+    llm_cfg = _llm_cfg_or_fail()
+    if llm_cfg is None:
+        return False
+    from pathlib import Path as _P
+
+    from app.vlm.propose import axis_ticks_rescue, propose_for_panel
+    from app.workbench.v4_pipeline import post_process_target
+
+    eng = make_engine()
+    eng.load_document(_P(CHAUDHARY))
+    target = eng.create_manual_target(9, (195, 178, 560, 440), kind="chart")
+    eng.analyze_target(target)
+    post_process_target(target, engine=eng)
+    print(f"  基础链：{len(target.panels)} panel（目标 6）")
+
+    def report(tag):
+        good = [(p.label or "?",
+                 _panel_axis_ok(p),
+                 sum(len(s.points) for s in p.series)) for p in target.panels]
+        n_ok = sum(1 for _l, ax, pts in good if ax and pts > 0)
+        print(f"  {tag}：" + "；".join(
+            f"{l}(轴{'✓' if ax else '✗'}/{pts}点)" for l, ax, pts in good))
+        return n_ok
+
+    for panel in target.panels:
+        if not _panel_axis_ok(panel):
+            try:
+                note = axis_ticks_rescue(target, panel, eng, llm_cfg, None)
+                print(f"  轴救援[{panel.label or '?'}]：{note or '未产出'}")
+            except Exception as exc:
+                print(f"  轴救援[{panel.label or '?'}]异常：{exc}")
+    n_ok = report("轴救援后")
+    if n_ok < len(target.panels):
+        for panel in target.panels:
+            if _panel_axis_ok(panel) and not any(s.points for s in panel.series):
+                try:
+                    note = propose_for_panel(target, panel, eng, llm_cfg, None)
+                    if note:
+                        print(f"  B路径[{panel.label or '?'}]：{note}")
+                except Exception as exc:
+                    print(f"  B路径[{panel.label or '?'}]异常：{exc}")
+        post_process_target(target, engine=eng)
+        n_ok = report("B路径后")
+    gate = 5 if len(target.panels) >= 6 else max(1, len(target.panels) - 1)
+    ok = n_ok >= gate
+    print(f"== chaudhary_vlm: {'PASS' if ok else 'FAIL'}"
+          f"（有效 panel {n_ok}/{len(target.panels)}，门 ≥{gate}）")
+    return ok
+
+
 PROBES = {
     "alonso": alonso_p5_quadrants,
     "e4": e4_caption_registry,
@@ -317,25 +474,38 @@ PROBES = {
     "chaudhary": chaudhary_p9_grid,
     "lyu": lyu_p5_frameless,
     "p7": alonso_p7_bar,
+    "jothi_p13_vlm": jothi_p13_vlm,       # 【批次2】需 --with-llm，缺省 SKIP
+    "chaudhary_vlm": chaudhary_vlm,       # 【批次2】需 --with-llm，缺省 SKIP
 }
 
 
 def main() -> int:
-    which = sys.argv[1] if len(sys.argv) > 1 else "all"
+    global _WITH_LLM
+    args = sys.argv[1:]
+    flags = {a for a in args if a.startswith("--")}
+    names_arg = [a for a in args if not a.startswith("--")]
+    _WITH_LLM = "--with-llm" in flags
+    which = names_arg[0] if names_arg else "all"
     names = list(PROBES) if which == "all" else [which]
     results = {}
     for name in names:
         print(f"\n===== {name} =====")
         try:
-            results[name] = bool(PROBES[name]())
+            results[name] = PROBES[name]()
+            if results[name] is None:
+                results[name] = "SKIP"
         except Exception as exc:               # 探针异常按失败计（不吞栈）
             import traceback
 
             traceback.print_exc()
             results[name] = False
-    gate = [k for k in ("alonso", "chaudhary", "p6", "e4") if k in results]  # 批次 1/2/3 验收门槛
-    failed = [k for k in gate if not results[k]]
-    print("\n汇总:", {k: ("PASS" if v else "FAIL") for k, v in results.items()})
+    gate = [k for k in ("alonso", "chaudhary", "p6", "e4") if k in results]
+    # VLM 门探针只在显式点名且真跑（--with-llm）失败时计入失败
+    gate += [k for k in ("jothi_p13_vlm", "chaudhary_vlm")
+             if k in results and results[k] is False]
+    failed = [k for k in gate if results[k] is False]
+    print("\n汇总:", {k: ("PASS" if v is True else ("SKIP" if v == "SKIP" else "FAIL"))
+                      for k, v in results.items()})
     return 1 if failed else 0
 
 

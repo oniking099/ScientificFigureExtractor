@@ -26,15 +26,29 @@ from typing import Callable, Optional
 
 _TASKS: dict[str, dict] = {}
 
-# 语义任务的输出字段白名单（数值禁区：任何数值语义字段必须走换算管线）
-_FORBIDDEN_OUTPUT_KEYS = {"value", "pixel", "x", "y", "numeric", "number"}
+# 语义任务的输出字段白名单（数值禁区：任何数值语义字段必须走换算管线）。
+# 坐标类键（x/y/pixel/points）默认同禁——【V4 Phase 2】提点任务需输出
+# 归一化候选坐标，须显式 allow_candidate_xy=True 放行（且 value/numeric
+# 仍禁）：候选坐标≠最终数值，最终数值 100% 由像素×轴模型换算产生
+_FORBIDDEN_OUTPUT_KEYS = {"value", "pixel", "x", "y", "numeric", "number", "points"}
+_COORD_KEYS = {"pixel", "x", "y", "points"}
+_VALUE_KEYS = {"value", "numeric", "number"}
 
 
-def semantic_task(name: str, output_keys: set[str], timeout_s: int = 20):
-    """注册一个语义任务：name 全局唯一；output_keys 声明输出字段（禁区校验）。"""
-    if output_keys & _FORBIDDEN_OUTPUT_KEYS:
+def semantic_task(name: str, output_keys: set[str], timeout_s: int = 20,
+                  allow_candidate_xy: bool = False):
+    """注册一个语义任务：name 全局唯一；output_keys 声明输出字段（禁区校验）。
+
+    allow_candidate_xy=True 时放行坐标类键（x/y/pixel/points——归一化候选
+    坐标，须由调用方经 CV 墨点吸附落地），数值类键（value/numeric/number）
+    仍然禁止——铁律精确化：VLM 产候选位置，不产最终数值。
+    """
+    if not allow_candidate_xy and output_keys & _FORBIDDEN_OUTPUT_KEYS:
         raise ValueError(f"语义任务 {name} 的输出字段触数值禁区: "
                          f"{output_keys & _FORBIDDEN_OUTPUT_KEYS}")
+    if allow_candidate_xy and output_keys & _VALUE_KEYS:
+        raise ValueError(f"语义任务 {name} 显式坐标模式下数值键仍禁止: "
+                         f"{output_keys & _VALUE_KEYS}")
 
     def deco(fn: Callable):
         if name in _TASKS:

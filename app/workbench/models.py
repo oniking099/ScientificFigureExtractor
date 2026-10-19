@@ -23,12 +23,19 @@ def _uid(prefix: str) -> str:
 
 @dataclass(frozen=True)
 class CropTransform:
-    """page(pt) ↔ analysis(高DPI crop 像素) 的双向变换（第六/七节）。"""
+    """page(pt) ↔ analysis(高DPI crop 像素) 的双向变换（第六/七节）。
+
+    【V4 Phase 1】新增隔离子图层：sub_origin/sub_scale 描述"panel 隔离裁剪框"
+    相对整幅 analysis 图的位置与缩放。跨层换算只准走 to_analysis/to_display
+    （大图↔隔离子图），禁止各处手算 ±origin（V4 方案 §三 唯一换算入口铁律）。
+    """
 
     page_no: int
     bbox_pt: tuple[float, float, float, float]   # page pt 的目标区域
     dpi: float
     clip_pt: tuple[float, float, float, float] = None  # 实际渲染 clip（与 bbox 可能有微小收缩）
+    sub_origin: tuple[float, float] = (0.0, 0.0)  # 隔离框在 analysis 图的原点（px）
+    sub_scale: float = 1.0                        # 隔离框缩放（默认 1:1 纯平移）
 
     @property
     def scale(self) -> float:
@@ -41,6 +48,17 @@ class CropTransform:
     def analysis_to_page(self, x_px: float, y_px: float) -> tuple[float, float]:
         clip = self.clip_pt or self.bbox_pt
         return (x_px / self.scale + clip[0], y_px / self.scale + clip[1])
+
+    # ---- V4 隔离子图层：analysis 整幅 ↔ 隔离子图（to_analysis/to_display 唯一入口）
+    def to_analysis(self, x_sub: float, y_sub: float) -> tuple[float, float]:
+        """隔离子图坐标 → analysis 整幅坐标。"""
+        return (x_sub / self.sub_scale + self.sub_origin[0],
+                y_sub / self.sub_scale + self.sub_origin[1])
+
+    def to_display(self, x_big: float, y_big: float) -> tuple[float, float]:
+        """analysis 整幅坐标 → 隔离子图坐标。"""
+        return ((x_big - self.sub_origin[0]) * self.sub_scale,
+                (y_big - self.sub_origin[1]) * self.sub_scale)
 
 
 @dataclass(frozen=True)
@@ -107,6 +125,8 @@ class ExtractionTarget:
             "transform": None if self.transform is None else {
                 "page_no": self.transform.page_no, "bbox_pt": list(self.transform.bbox_pt),
                 "dpi": self.transform.dpi, "clip_pt": list(self.transform.clip_pt or self.transform.bbox_pt),
+                "sub_origin": list(self.transform.sub_origin),
+                "sub_scale": self.transform.sub_scale,
             },
             "panels": [p.to_dict() for p in self.panels],
             "selected_panel_ids": self.selected_panel_ids,
@@ -131,6 +151,8 @@ class ExtractionTarget:
             transform = CropTransform(
                 page_no=t["page_no"], bbox_pt=tuple(t["bbox_pt"]),
                 dpi=t["dpi"], clip_pt=tuple(t.get("clip_pt") or t["bbox_pt"]),
+                sub_origin=tuple(t.get("sub_origin") or (0.0, 0.0)),
+                sub_scale=float(t.get("sub_scale") or 1.0),
             )
         target = cls(
             target_id=data["target_id"], page_no=data["page_no"],
@@ -168,6 +190,7 @@ class Panel:
     label: str = ""                          # a/b/c…
     title: str = ""                          # 【E3↑】子图标题（"subsp. ilex"等 panel 顶部文本——treatment 第 1 列来源）
     bbox_analysis: tuple[float, float, float, float] = (0, 0, 0, 0)  # target crop 坐标
+    isolation_bbox: Optional[tuple[float, float, float, float]] = None  # 【V4】隔离裁剪框（target crop 坐标；None=未计算）
     axis_groups: list["AxisGroup"] = field(default_factory=list)
     series: list["Series"] = field(default_factory=list)
     warnings: list[dict] = field(default_factory=list)
@@ -184,6 +207,8 @@ class Panel:
             "panel_id": self.panel_id, "label": self.label,
             "title": self.title,
             "bbox_analysis": list(self.bbox_analysis),
+            "isolation_bbox": None if self.isolation_bbox is None
+            else list(self.isolation_bbox),
             "axis_groups": [g.to_dict() for g in self.axis_groups],
             "series": [s.to_dict() for s in self.series],
             "warnings": self.warnings,
@@ -196,6 +221,8 @@ class Panel:
             panel_id=data["panel_id"], label=data.get("label", ""),
             title=data.get("title", ""),
             bbox_analysis=tuple(data.get("bbox_analysis", (0, 0, 0, 0))),
+            isolation_bbox=(tuple(data["isolation_bbox"])
+                            if data.get("isolation_bbox") else None),
             warnings=data.get("warnings", []),
         )
         panel.axis_groups = [AxisGroup.from_dict(g) for g in data.get("axis_groups", [])]
@@ -369,6 +396,7 @@ class WorkbenchProject:
     targets: list[ExtractionTarget] = field(default_factory=list)
     corrections_log: list[dict] = field(default_factory=list)
     llm_usage: list[dict] = field(default_factory=list)
+    vlm_cache: dict = field(default_factory=dict)   # 【V4】工程级 VLM 响应缓存（key→响应）
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
 
@@ -379,6 +407,7 @@ class WorkbenchProject:
             "targets": [t.to_dict() for t in self.targets],
             "corrections_log": self.corrections_log,
             "llm_usage": self.llm_usage,
+            "vlm_cache": self.vlm_cache,
             "created_at": self.created_at, "updated_at": self.updated_at,
         }
 
@@ -390,6 +419,7 @@ class WorkbenchProject:
             mode=data.get("mode", "SEMI_AUTO"),
             corrections_log=data.get("corrections_log", []),
             llm_usage=data.get("llm_usage", []),
+            vlm_cache=data.get("vlm_cache", {}) or {},
             created_at=data.get("created_at", time.time()),
             updated_at=data.get("updated_at", time.time()),
         )

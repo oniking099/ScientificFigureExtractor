@@ -3,10 +3,14 @@
 # GPU 版:             pip install -r requirements-gpu.txt
 
 PySide6>=6.6,<7
-PyMuPDF>=1.24
-opencv-python>=4.9
-numpy>=1.26
-scipy>=1.11
+# 【V4 批次1 A6 第一道】钉版本=原开发机已知好组合（2026-10-16 用户提供）。
+# 注：本机版本与原机完全相同（含 paddleocr 2.8.1）——版本漂移假设已证伪；
+# 钉版只为固化环境防第三台机器漂移。唯一实质差异=原机 paddlepaddle-gpu /
+# 本机 CPU 版（OCR 数值差异的头号嫌疑，见 V4 方案 A6 行）。
+PyMuPDF>=1.28.2,<1.29
+opencv-python>=4.11,<4.12
+numpy>=1.26,<1.27
+scipy>=1.17,<1.18
 Pillow>=10.0
 pandas>=2.1
 openpyxl>=3.1

@@ -185,32 +185,15 @@ class DocumentPage(QWidget):
             self.legend_selected.emit(self._page_no, bbox_pt)
             self.hint.setText("已收到图例框选——系列重命名结果见状态栏提示。")
             return
-        kind = _ask_target_kind(self, bbox_pt)
-        if kind is None:
-            return  # 用户取消，不创建目标
-        no_split = kind == "chart_sub"
-        cont_table = kind == "table_cont"
-        if no_split:
-            kind = "chart"
-        if cont_table:
-            kind = "table"
+        # 【V4 Phase 1】框选零弹窗：类型由后台三级判型决定（规则→VLM→
+        # 人工兜底）；kind 先置 chart 占位，worker 会覆写
         target = self._engine.create_manual_target(
-            self._page_no, bbox_pt, kind=kind,
+            self._page_no, bbox_pt, kind="chart",
         )
-        if no_split:
-            target.no_split = True
-            self.hint.setText("已按「子图」创建目标——跳过再切分，直接进入该子图分析…")
-        if cont_table:
-            prev = getattr(self, "_last_table_target_id", "")
-            if prev:
-                target.continue_table_from = prev
-                self.hint.setText("已按「续接表格」创建——将与上一表格按列结构对齐合并…")
-            else:
-                self.hint.setText("没有可续接的上一表格——本段按独立表格处理。")
         self.btn_select.setChecked(False)
         self.manual_selected.emit(self._page_no, bbox_pt)
         self.target_created.emit(target)
-        self.hint.setText("已创建人工目标（MANUAL）——只处理框选区域，正在高分辨率重渲染…")
+        self.hint.setText("已创建目标——正在自动判型并分析（无需选择类型）…")
 
     def _auto_discover(self) -> None:
         self.auto_discover_requested.emit(self._current_page)

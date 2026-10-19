@@ -73,13 +73,29 @@ class LLMResolver:
 
     # ------------------------------------------------------------------ 底层调用
 
-    def _chat(self, user_payload: str) -> Optional[str]:
+    def _chat(self, user_payload: str,
+              image_png: Optional[bytes] = None,
+              max_tokens: Optional[int] = None,
+              disable_thinking: bool = False) -> Optional[str]:
         if not self.enabled:
             return None
         import time
 
         import requests
 
+        # 【V4 Phase 0】多模态：图片仅进 user 消息（DeepSeek 官方约束：图片放
+        # 非 user 消息返回 HTTP 400）。image_png=None 时请求体与纯文本路径
+        # 逐字节一致（向后兼容铁律，单测守门）
+        user_content: object = user_payload
+        if image_png:
+            import base64
+
+            b64 = base64.b64encode(image_png).decode("ascii")
+            user_content = [
+                {"type": "image_url",
+                 "image_url": {"url": f"data:image/png;base64,{b64}"}},
+                {"type": "text", "text": user_payload},
+            ]
         last_error: Optional[Exception] = None
         # 显式禁用系统代理环境变量（http_proxy 常指向失效代理导致直连 API 全挂）；
         # 用户可经 llm.proxy 配置显式代理
@@ -88,20 +104,26 @@ class LLMResolver:
         proxies = {"http": self._proxy, "https": self._proxy} if self._proxy else None
         for attempt in range(self._max_retries + 1):
             try:
+                request_body = {
+                    "model": self._model,
+                    "messages": [
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": user_content},
+                    ],
+                    "temperature": 0,
+                    # 推理型模型（deepseek-flash）reasoning_tokens 与最终 content
+                    # 共享 max_tokens 预算：512 时思考占满 content 为空（2026-10-13
+                    # 事故）；4096 在视觉任务同样不够（2026-10-15 Phase 0 实测）。
+                    # 视觉调用两条对策：传大 max_tokens + disable_thinking（官方
+                    # 参数 thinking.type=disabled，2026-10-15 实证可用）
+                    "max_tokens": max_tokens or 4096,
+                }
+                if disable_thinking:
+                    request_body["thinking"] = {"type": "disabled"}
                 response = session.post(
                     f"{self._base_url}/chat/completions",
                     headers={"Authorization": f"Bearer {self._api_key}"} if self._api_key else {},
-                    json={
-                        "model": self._model,
-                        "messages": [
-                            {"role": "system", "content": SYSTEM_PROMPT},
-                            {"role": "user", "content": user_payload},
-                        ],
-                        "temperature": 0,
-                        "max_tokens": 4096,  # 部分兼容网关必填；推理型模型
-                        # （deepseek-flash 实测 reasoning_tokens 会吃掉配额——
-                        # 512 时思考占满 content 为空）须给思考+正文双份余量
-                    },
+                    json=request_body,
                     timeout=self._timeout,
                     proxies=proxies,
                 )
@@ -141,8 +163,12 @@ class LLMResolver:
         logger.error("LLM 不可用，语义字段降级为规则结果：%s", last_error)
         return None
 
-    def _chat_json(self, payload: str) -> Optional[dict]:
-        content = self._chat(payload)
+    def _chat_json(self, payload: str, image_png: Optional[bytes] = None,
+                   max_tokens: Optional[int] = None,
+                   disable_thinking: bool = False) -> Optional[dict]:
+        content = self._chat(payload, image_png=image_png,
+                             max_tokens=max_tokens,
+                             disable_thinking=disable_thinking)
         if content is None:
             return None
         try:

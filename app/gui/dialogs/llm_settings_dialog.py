@@ -83,6 +83,33 @@ class LLMSettingsDialog(QDialog):
 
         layout.addLayout(form)
 
+        # 【Phase3】验证模型组（自动删点第二票）：不启用=单模型模式，只标不删
+        verify_box = QCheckBox(
+            "启用验证模型（第二票）——自动删点需主模型+验证模型双票一致且"
+            "命中证据类；不启用时永远只标不删")
+        verify_box.setChecked(bool(self._config.get("llm_verify.enabled", False)))
+        self.verify_enabled_check = verify_box
+
+        vform = QFormLayout()
+        self.verify_base_url_edit = QLineEdit(
+            self._config.get("llm_verify.base_url", ""))
+        self.verify_base_url_edit.setPlaceholderText("留空=同主配置接口地址")
+        vform.addRow("验证接口地址：", self.verify_base_url_edit)
+        self.verify_model_edit = QLineEdit(self._config.get("llm_verify.model", ""))
+        self.verify_model_edit.setPlaceholderText(
+            "如 deepseek-v4-pro（与主模型异构，双票才有意义）")
+        vform.addRow("验证模型：", self.verify_model_edit)
+        self.verify_api_key_edit = QLineEdit(
+            self._config.get("llm_verify.api_key", ""))
+        self.verify_api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.verify_api_key_edit.setPlaceholderText("留空=同主配置 Key")
+        vform.addRow("验证 API Key：", self.verify_api_key_edit)
+        vrow = QHBoxLayout()
+        vrow.addWidget(verify_box)
+        vrow.addStretch(1)
+        layout.addLayout(vrow)
+        layout.addLayout(vform)
+
         test_row = QHBoxLayout()
         self.btn_test = QPushButton("测试连接")
         self.btn_test.clicked.connect(self._on_test)
@@ -223,4 +250,18 @@ class LLMSettingsDialog(QDialog):
                 self.test_status.setStyleSheet("color: #b00020")
                 return
         self._config.save_user_section("llm", config)
+        # 【Phase3】验证模型组（留空字段继承主配置，保存时落实际值）
+        verify = {
+            "enabled": self.verify_enabled_check.isChecked(),
+            "base_url": self.verify_base_url_edit.text().strip()
+            or config["base_url"],
+            "api_key": self.verify_api_key_edit.text().strip()
+            or config["api_key"],
+            "model": self.verify_model_edit.text().strip(),
+        }
+        if verify["enabled"] and not verify["model"]:
+            self.test_status.setText("启用验证模型前需填写验证模型名")
+            self.test_status.setStyleSheet("color: #b00020")
+            return
+        self._config.save_user_section("llm_verify", verify)
         self.accept()

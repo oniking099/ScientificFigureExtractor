@@ -15,7 +15,9 @@ from PySide6.QtWidgets import (
     QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from app.gui.widgets.chart_image_view import ChartImageView
+from app.gui.widgets.chart_image_view import (ChartImageView,
+                                               SOURCE_LEGEND_HTML,
+                                               tick_mod_style)
 from app.workbench.engine import WorkbenchEngine
 from app.workbench.models import AxisGroup, AxisTick, ExtractionTarget, Panel, ReviewState
 from app.workbench.recalc import axis_model_of
@@ -56,11 +58,21 @@ class AxisPage(QWidget):
         self.btn_add_tick = QPushButton("图上添加刻度（点击后选图中位置）")
         self.btn_add_tick.setCheckable(True)
         self.btn_confirm = QPushButton("✓ 确认定标，进入取点")
+        self.btn_confirm_crop = QPushButton("确认裁剪范围")
+        self.btn_confirm_crop.setEnabled(False)
+        self.btn_confirm_crop.setToolTip(
+            "【V4】橙虚线框=裁剪隔离范围（量程边界）。拖动角/边手柄或整体拖动"
+            "调整（纯显示不改数据），点此确认后重跑：隔离过滤→延长线吸附→"
+            "数量校验→排序。注意：扩大范围不会找回已剔除的点（需「重新取点」）")
+        self.source_legend = QLabel(SOURCE_LEGEND_HTML)
+        self.source_legend.setStyleSheet("font-size: 11px;")
         top.addWidget(self.title)
         top.addWidget(self.panel_selector)
         top.addStretch(1)
+        top.addWidget(self.source_legend)
         top.addWidget(self.btn_add_tick)
         top.addWidget(self.btn_confirm)
+        top.addWidget(self.btn_confirm_crop)
         layout.addLayout(top)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -79,13 +91,24 @@ class AxisPage(QWidget):
         right_layout.addWidget(self.btn_recompute)
 
         splitter.addWidget(right)
-        splitter.setSizes([820, 430])
+        # 【批次1b】工作图优先：图 68% / 表 32%，双不可折叠+最小宽保护
+        _w = max(self.width(), 1000)
+        splitter.setSizes([int(_w * 0.68), int(_w * 0.32)])
+        splitter.setStretchFactor(0, 17)
+        splitter.setStretchFactor(1, 8)
+        # 【批次1d】最小宽下修（240/200）：360+280 在小窗口与父 splitter
+        # 打架会造成视觉重叠；一个宽另一个窄由拖动本身保证
+        self.image_view.setMinimumWidth(240)
+        right.setMinimumWidth(200)
+        splitter.setCollapsible(0, False)
+        splitter.setCollapsible(1, False)
         layout.addWidget(splitter, stretch=1)
 
         self.btn_add_tick.toggled.connect(self._toggle_add_tick)
         self.image_view.clicked.connect(self._on_image_click)
         self.btn_recompute.clicked.connect(self._recompute_all)
         self.btn_confirm.clicked.connect(self.confirm_all)
+        self.btn_confirm_crop.clicked.connect(self._confirm_crop_rect)
 
     def _on_tick_selection(self, group: AxisGroup) -> None:
         """选中刻度 → 图上画对应深红虚线（X 刻度=竖直线，Y 刻度=水平线）；
@@ -125,6 +148,10 @@ class AxisPage(QWidget):
     def load_panel(self, target: ExtractionTarget, panel: Panel) -> None:
         self._target = target
         self._panel = panel
+        # 【用户实测②】装载新画面 = 新的裁剪框生命周期：清未确认调整、
+        # 复位确认按钮（重画链 _draw_ticks 不再负责重置）
+        self._pending_crop_rect = None
+        self.btn_confirm_crop.setEnabled(False)
         # 【方案 3】panel 下拉：多子图时列出全部（a/b/c…），当前项跟随；
         # 单图隐藏（无切换需求）
         self._loading_panel = True
@@ -239,23 +266,112 @@ class AxisPage(QWidget):
         self.image_view.clear_overlays()
         self._guide_lines = []
         self._tick_markers: list[tuple[MovableMarker, AxisGroup, AxisTick]] = []
-        if self._panel is None:
+        if self._panel is not None:
+            for group in self._panel.axis_groups:
+                base = TICK_COLORS.get(group.side if group.role == "y" else "x", "#333")
+                for tick in group.ticks:
+                    # 【V4 §5.5】刻度圈按修改来源着色（人工绿/VLM 橙/CV 紫/默认轴色）
+                    mod_color, _label = tick_mod_style(tick)
+                    color = mod_color or base
+                    if group.role == "x":
+                        x, y = tick.pixel, self.image_view.image_size()[1] - 8
+                    else:
+                        x, y = 8 if group.side == "left" else self.image_view.image_size()[0] - 8, tick.pixel
+                    marker = MovableMarker(x, y, radius=7, color=color)
+                    marker.moved.connect(lambda nx, ny, g=group, t=tick: self._tick_dragged(g, t, nx, ny))
+                    # 【GUI 修复】点击圈 = 选中：表格行选中（虚线随之）+ 圈高亮
+                    marker.clicked_marker.connect(
+                        lambda g=group, t=tick: self._select_tick(g, t))
+                    self.image_view.scene().addItem(marker)
+                    self._tick_markers.append((marker, group, tick))
+            self._draw_series_preview()
+            self._draw_isolation_rect(reset_pending=False)   # 重画不顶动用户调整
+
+    # ---------------------------------------------------------------- 【V4】裁剪隔离框
+
+    def _draw_isolation_rect(self, reset_pending: bool = True) -> None:
+        """画可拖裁剪框（默认=计算值；拖动纯显示，确认按钮生效）。
+
+        【用户实测②修复】reset_pending=False（表格编辑等触发的重画）绝不丢弃
+        用户已拖好但未确认的调整——此前每次重画都把 pending 清空，框被顶回
+        旧位置。有 pending 时画 pending（框钉在用户调整的位置）。
+        """
+        from PySide6.QtCore import QRectF
+
+        from app.gui.widgets.chart_image_view import ResizableRectItem
+        from app.workbench.crop_isolation import compute_isolation_bbox
+
+        self._crop_rect_item = None
+        if reset_pending:
+            self._pending_crop_rect = None
+            self.btn_confirm_crop.setEnabled(False)
+        else:
+            self.btn_confirm_crop.setEnabled(
+                getattr(self, "_pending_crop_rect", None) is not None)
+        panel = self._panel
+        if panel is None:
             return
-        for group in self._panel.axis_groups:
-            color = TICK_COLORS.get(group.side if group.role == "y" else "x", "#333")
-            for tick in group.ticks:
-                if group.role == "x":
-                    x, y = tick.pixel, self.image_view.image_size()[1] - 8
-                else:
-                    x, y = 8 if group.side == "left" else self.image_view.image_size()[0] - 8, tick.pixel
-                marker = MovableMarker(x, y, radius=7, color=color)
-                marker.moved.connect(lambda nx, ny, g=group, t=tick: self._tick_dragged(g, t, nx, ny))
-                # 【GUI 修复】点击圈 = 选中：表格行选中（虚线随之）+ 圈高亮
-                marker.clicked_marker.connect(
-                    lambda g=group, t=tick: self._select_tick(g, t))
-                self.image_view.scene().addItem(marker)
-                self._tick_markers.append((marker, group, tick))
-        self._draw_series_preview()
+        pending = getattr(self, "_pending_crop_rect", None)
+        if pending is not None:
+            box = (pending.x(), pending.y(),
+                   pending.x() + pending.width(), pending.y() + pending.height())
+        else:
+            box = panel.isolation_bbox or compute_isolation_bbox(panel)
+        rect = ResizableRectItem(
+            QRectF(box[0], box[1], box[2] - box[0], box[3] - box[1]),
+            on_edited=self._on_crop_edited)
+        self.image_view.scene().addItem(rect)
+        self._crop_rect_item = rect
+
+    def _page_status(self, message: str, ms: int = 8000) -> None:
+        """页面无父窗口（单测）时静默；有则走主窗状态栏。"""
+        win = self.window()
+        status_bar = getattr(win, "statusBar", None)
+        if callable(status_bar):
+            status_bar().showMessage(message, ms)
+
+    def _busy(self, message: str):
+        """【批次3 §十一-3】>1s 同步操作反馈（繁忙光标+状态栏；异常必恢复）。"""
+        from contextlib import contextmanager
+
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+
+        @contextmanager
+        def _ctx(page):
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            page._page_status(f"⏳ {message}…", 30000)
+            QApplication.processEvents()
+            try:
+                yield
+            finally:
+                QApplication.restoreOverrideCursor()
+
+        return _ctx(self)
+
+    def _on_crop_edited(self, rect) -> None:
+        self._pending_crop_rect = rect
+        self.btn_confirm_crop.setEnabled(True)
+        self._page_status(
+            "裁剪范围已修改（未生效）——点「确认裁剪范围」重跑隔离过滤/吸附/校验")
+
+    def _confirm_crop_rect(self) -> None:
+        rect = getattr(self, "_pending_crop_rect", None)
+        if rect is None or self._panel is None:
+            return
+        self._panel.isolation_bbox = (rect.x(), rect.y(),
+                                      rect.x() + rect.width(),
+                                      rect.y() + rect.height())
+        try:
+            from app.workbench.v4_pipeline import post_process_panel
+            with self._busy("正在按新裁剪范围重新校验"):
+                stats = post_process_panel(self._panel, engine=self._engine)
+            self._page_status(
+                f"裁剪范围已确认：重跑后处理（剔除 {stats['removed']}、"
+                f"吸附 {stats['snapped']}、疑似重复 {stats['dups']}）")
+        except Exception as exc:
+            self._page_status(f"裁剪确认后处理失败：{exc}")
+        self.load_panel(self._target, self._panel)   # 重载：画新框+刷新表与圆圈
 
     def _select_tick(self, group: AxisGroup, tick: AxisTick) -> None:
         """点击图上圆圈 → 表格对应行选中（虚线随之画出）+ 圈选中态高亮。"""
@@ -338,10 +454,29 @@ class AxisPage(QWidget):
         tick.pixel = x if group.role == "x" else y
         tick.source = "manual"
         self._refit_group(group)
+        self._refresh_tick_row(group, tick)   # 【用户实测④】拖圈→表格像素即时联动
         # 【GUI 修复】拖动的刻度行自动选中 → 深红虚线跟随新位置画出
         # （此前虚线只画"表格选中行"，用户不点表格就永远看不到虚线动）
         self._select_tick(group, tick)
         self.recalculated.emit()
+
+    def _refresh_tick_row(self, group: AxisGroup, tick: AxisTick) -> None:
+        """定点刷新该刻度的表格行（像素/来源列）——不重建表格、不动滚动位置。"""
+        refs = self._group_widgets.get(group.group_id)
+        if refs is None:
+            return
+        table = refs["table"]
+        try:
+            row = group.ticks.index(tick)
+        except ValueError:
+            return
+        if table.item(row, 1) is None:
+            return
+        table.blockSignals(True)
+        table.item(row, 1).setText(f"{tick.pixel:.1f}")
+        table.item(row, 3).setText(tick.source)
+        table.blockSignals(False)
+        self._refresh_group_status(refs)
 
     def _on_table_edit(self, group: AxisGroup, item: QTableWidgetItem) -> None:
         row = item.row()
@@ -357,6 +492,9 @@ class AxisPage(QWidget):
             except ValueError:
                 return
             tick.source = "manual"
+            # 【A7 联动修复】像素编辑后图上刻度圈立即移动（与值编辑分支同款
+            # 跟手——此前只重拟合+画虚线，圆圈不动=用户实测"图上不联动"）
+            self._draw_ticks()
         elif item.column() == 2:
             from app.axes.tick_ocr import parse_tick
 
@@ -432,7 +570,8 @@ class AxisPage(QWidget):
 
     def _recompute_all(self) -> None:
         if self._panel:
-            self._engine.recalc.recompute_panel(self._panel)
+            with self._busy("正在重新计算全部数据"):
+                self._engine.recalc.recompute_panel(self._panel)
             self._draw_ticks()
             self.recalculated.emit()
 

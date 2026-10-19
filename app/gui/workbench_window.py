@@ -98,12 +98,24 @@ class WorkbenchFlowBar(FlowGuideBar):
 class WorkbenchWindow(QMainWindow):
     _llm_semantics_ready = Signal(object, dict)   # 后台 LLM 完成 → GUI 线程应用
     _bg_semantics_ready = Signal(object)          # 【事故修复】后台语义升级完成 → 刷新当前页
+    _v4_analysis_ready = Signal(object, bool, str)      # 【V4】后台判型+分析+后处理完成
+    _classify_fallback = Signal(object, object, object)  # 【V4】判型需人工兜底（target, holder, vlm 结果）
+    _vlm_propose_done = Signal(object, object, str)     # 【Phase 2】VLM 补点完成
+    _vlm_enhance_done = Signal(object, str, bool)       # 【A8 修复】注册后 VLM 增强完成（target, 消息, 是否有变更）
+    _analysis_step_changed = Signal(str)                # 【UX】分析进度逐步更新
 
-    def __init__(self, context: AppContext, document_path: str = "") -> None:
+    def __init__(self, context: AppContext, document_path: str = "",
+                 automation: bool = False) -> None:
         super().__init__()
         self._ctx = context
+        self._automation = automation   # 【V4 批次0】--automation 模式：判型兜底自动应答（§5.7）
         self._llm_semantics_ready.connect(self._on_llm_semantics_ready)
         self._bg_semantics_ready.connect(self._on_bg_semantics_ready)
+        self._v4_analysis_ready.connect(self._on_v4_analysis_ready)
+        self._classify_fallback.connect(self._on_classify_fallback)
+        self._vlm_propose_done.connect(self._on_vlm_propose_done)
+        self._vlm_enhance_done.connect(self._on_vlm_enhance_done)
+        self._analysis_step_changed.connect(self._update_banner)
         self._document: Optional[Document] = None
         self._engine = WorkbenchEngine(
             ocr_provider=_ocr_provider_factory(context),
@@ -134,10 +146,18 @@ class WorkbenchWindow(QMainWindow):
         self.btn_save = QPushButton("保存工程")
         self.btn_resume = QPushButton("恢复工程…")
         self.btn_llm = QPushButton("LLM 设置…")
+        # 【批次1d 用户拍板③】定标/取点环节"提取目标+文献参考"默认收起、
+        # 一键展开（图和数据表拿满宽）；原文阶段该开关禁用（参考栏是主体）
+        self.btn_toggle_refs = QPushButton("📖 参考栏")
+        self.btn_toggle_refs.setCheckable(True)
+        self.btn_toggle_refs.setToolTip(
+            "展开/收起左侧「提取目标 + 文献参考」栏。\n"
+            "定标/取点阶段默认收起（工作图和数据表更宽）；需要对照文献时点此展开。")
         top.addWidget(self.btn_open)
         top.addWidget(self.btn_save)
         top.addWidget(self.btn_resume)
         top.addWidget(self.btn_llm)
+        top.addWidget(self.btn_toggle_refs)
         top.addStretch(1)
         root.addLayout(top)
 
@@ -151,7 +171,8 @@ class WorkbenchWindow(QMainWindow):
         left_layout = QVBoxLayout(left)
         left_layout.addWidget(QLabel("提取目标"))
         self.target_list = QListWidget()
-        self.target_list.setMaximumWidth(260)
+        # 【批次1b 布局重排】目标列表定标/取点时只用于切换——压到最窄
+        self.target_list.setMaximumWidth(170)
         left_layout.addWidget(self.target_list)
         self.btn_back_doc = QPushButton("← 查看原文（回到第①②步）")
         left_layout.addWidget(self.btn_back_doc)
@@ -161,18 +182,40 @@ class WorkbenchWindow(QMainWindow):
         self.btn_legend.setToolTip(
             "图例不在图内时：点此回到原文，框选图例区域——系列将按图例文字+颜色重命名")
         left_layout.addWidget(self.btn_legend)
+        self._left_panel = left          # 【批次1d】参考栏收起/展开用
         splitter.addWidget(left)
 
-        # 中：阶段堆叠
-        self.stack = QStackedWidget()
+        # 中：阶段显示（【UX 修复】定标/取点时左侧保留文献参考视图）
+        from PySide6.QtWidgets import QSplitter as QSplit
+        self.stage_splitter = QSplit(Qt.Orientation.Horizontal)
         self.doc_page = DocumentPage(self._engine)
         self.axis_page = AxisPage(self._engine)
         self.points_page = PointsPage(self._engine)
-        self.stack.addWidget(self.doc_page)
+        # 右侧堆叠：定标/取点切换
+        from PySide6.QtWidgets import QStackedWidget
+        self.stack = QStackedWidget()
         self.stack.addWidget(self.axis_page)
         self.stack.addWidget(self.points_page)
-        splitter.addWidget(self.stack)
-        splitter.setSizes([260, 1200])
+        # 初始即文档阶段语义（stack 隐藏）：AVL state 的 stage 判定不变式
+        # （stack.isVisible()==False ⇔ document）从启动一刻就成立
+        self.stack.setVisible(False)
+        # 左侧：文献参考（定标/取点时可见）+ 文献浏览（原文阶段全宽）
+        self.stage_splitter.addWidget(self.doc_page)
+        self.stage_splitter.addWidget(self.stack)
+        # 【批次1c】工作图优先升级：文献参考降为 15%（缩略图栏在定标/取点
+        # 阶段隐藏——页码导航属原文浏览），工作区拿 85%
+        self.stage_splitter.setSizes([int(self.width() * 0.15),
+                                      int(self.width() * 0.85)])
+        self.stage_splitter.setStretchFactor(0, 3)   # 缩放分配：文献 15%
+        self.stage_splitter.setStretchFactor(1, 17)  # 缩放分配：工作区 85%
+        self.doc_page.setMinimumWidth(180)           # 纯预览下限
+        self.stack.setMinimumWidth(520)              # 工作区下限（图+表格）
+        self.stage_splitter.setCollapsible(0, False) # 文献不可折叠
+        self.stage_splitter.setCollapsible(1, False) # 工作不可折叠
+        splitter.addWidget(self.stage_splitter)
+        splitter.setSizes([170, self.width() - 170])
+        splitter.setStretchFactor(0, 0)              # 目标列表不随窗口变宽
+        splitter.setStretchFactor(1, 1)
         root.addWidget(splitter, stretch=1)
 
         # 底：问题中心
@@ -197,12 +240,14 @@ class WorkbenchWindow(QMainWindow):
         self.target_list.currentRowChanged.connect(lambda row: self._open_target(row))
         self.axis_page.confirmed.connect(self._axis_confirmed)
         self.points_page.confirmed.connect(self._points_confirmed)
+        self.points_page.vlm_propose_requested.connect(self._on_vlm_propose_requested)
         self.axis_page.recalculated.connect(self._refresh_problems)
         self.points_page.data_changed.connect(self._points_changed)
         self.axis_page.panel_switch_requested.connect(self._on_axis_panel_switch)
         self.points_page.panel_switch_requested.connect(self._on_points_panel_switch)
         self.problem_center.locate_requested.connect(self._locate_problem)
         self.flow.step_clicked.connect(self._goto_step)
+        self.btn_toggle_refs.toggled.connect(self._toggle_refs)
 
     def _goto_step(self, step: int) -> None:
         """流程条点击跳转（带前置条件校验）。"""
@@ -236,11 +281,20 @@ class WorkbenchWindow(QMainWindow):
     # ------------------------------------------------------------------ 文档
 
     def open_document(self, path: Path) -> None:
+        """打开文档（含进度提示——大 PDF 渲染需数秒）。"""
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self.statusBar().showMessage(f"⏳ 正在加载 {path.name}…", 30000)
+        QApplication.processEvents()       # 立即刷新状态栏
         try:
             self._document = self._engine.load_document(path)
         except Exception as exc:
+            QApplication.restoreOverrideCursor()
             QMessageBox.critical(self, "文档打开失败", str(exc))
             return
+        QApplication.restoreOverrideCursor()
         self.project.document_path = str(path)
         self.project.document_hash = self._document.file_hash
         self.project.targets = []
@@ -433,7 +487,8 @@ class WorkbenchWindow(QMainWindow):
         self._analyze_and_register(target, manual=True)
 
     def _on_auto_discover(self, page_no: int) -> None:
-        targets = self._engine.auto_discover(page_no)
+        with self._busy("正在自动发现本页图表"):
+            targets = self._engine.auto_discover(page_no)
         if not targets:
             QMessageBox.information(self, "自动发现", f"第 {page_no} 页未发现 Figure/Table，可人工框选。")
             return
@@ -446,50 +501,404 @@ class WorkbenchWindow(QMainWindow):
         self._analyze_and_register(targets[names.index(which)], manual=False)
 
     def _analyze_and_register(self, target: ExtractionTarget, *, manual: bool) -> None:
-        """高 DPI 重渲染 + 分析 + 进入纯目标模式（第五节）。"""
-        # 【事故修复 2026-10-13】分析主路径零 LLM：同步注入被真 Key 实测冻结
-        # 主线程 206 秒（deepseek-flash 推理型，8 调用 6 超时）——用户"换文献
-        # 框选卡死"根因。语义全部转后台（_start_bg_semantics）：先秒级出规则
-        # 结果，后台完成后若发现图注/噪声词污染 → 带过滤器自动重分析升级
-        try:
-            self._engine.analyze_target(target)
-        except Exception as exc:
-            QMessageBox.warning(self, "目标分析失败", f"{exc}\n可尝试更精确地框选。")
-            return
-        self._start_bg_semantics(target)
-        rep = getattr(self, "_pending_semantic_report", None)
-        if rep is not None:
+        """【V4 Phase 1】后台分析：判型 → analyze → 后处理 → 信号回 GUI 注册。"""
+        import threading
+
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication, QLabel
+
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self._analysis_banner = QLabel("① 正在识别目标类型…")
+        self._analysis_banner.setStyleSheet(
+            "background: rgba(10,95,184,0.93); color: white; font-size: 14px;"
+            "font-weight: bold; padding: 12px 20px; border-radius: 8px;"
+            "min-width: 300px;")
+        self._analysis_banner.setWindowFlags(
+            Qt.WindowType.ToolTip | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint)
+        _center = self.mapToGlobal(self.rect().center())
+        self._analysis_banner.move(_center.x() - 180, _center.y() - 60)
+        self._analysis_banner.show()
+
+        threading.Thread(target=self._v4_analysis_worker,
+                         args=(target, manual), daemon=True).start()
+
+    def _update_banner(self, text: str) -> None:
+        """主线程安全：更新进度 banner + 状态栏。"""
+        banner = getattr(self, "_analysis_banner", None)
+        if banner is not None:
             try:
-                target.semantic_report = rep.to_dict()
+                banner.setText(f"⏳ {text}")
             except Exception:
                 pass
-            self._pending_semantic_report = None
-        for warn in getattr(self, "_pending_semantic_warnings", []) or []:
-            if target.panels:
-                target.panels[0].warnings.append(warn)
-        self._pending_semantic_warnings = []
-        self._apply_llm_semantics(target)   # 可选语义增强（失败不影响结果）
-        self._build_target_schema(target)   # 【E3↑】语义结构（规则即时+LLM 后台）
-        # 【批2·项5】跨页表格续接：列结构对齐合并到主表格（不依赖表头重复）
-        if getattr(target, "continue_table_from", ""):
-            self._merge_continued_table(target)
-        elif target.kind == "table" and target.table_cells:
-            self.doc_page._last_table_target_id = target.target_id
-        if manual and not target.figure_no:
-            # 【E4】登记表没匹配上 → 下拉让用户选（绝不猜），取消也可继续
-            self._ask_figure_identity(target)
-        self.project.targets.append(target)
-        self._refresh_target_list()
-        self._active_target = target
-        self._active_panel_index = 0
-        self._enter_panel_stage()
+        self.statusBar().showMessage(f"⏳ {text}…", 60000)
+
+    def _busy(self, message: str):
+        """【批次3 §十一-3】>1s 同步操作统一反馈：繁忙光标 + 状态栏"⏳ …"
+        + 立即刷新（异常也恢复光标——不恢复=永久沙漏）。用法 with self._busy(…):"""
+        from contextlib import contextmanager
+
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+
+        @contextmanager
+        def _ctx(win):
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            win.statusBar().showMessage(f"⏳ {message}…", 30000)
+            QApplication.processEvents()
+            try:
+                yield
+            finally:
+                QApplication.restoreOverrideCursor()
+
+        return _ctx(self)
+
+    def _dismiss_analysis_banner(self) -> None:
+        from PySide6.QtWidgets import QApplication
+        QApplication.restoreOverrideCursor()
+        banner = getattr(self, "_analysis_banner", None)
+        if banner is not None:
+            try:
+                banner.close()
+                banner.deleteLater()
+            except Exception:
+                pass
+            self._analysis_banner = None
+
+    def _render_classify_image(self, target) -> bytes:
+        """判型用降采样图（150dpi 视图裁剪 → PNG）。"""
+        try:
+            import cv2
+
+            img = self._engine.document.render_crop(
+                target.page_no, target.bbox_pt, 150)
+            ok, buf = cv2.imencode(".png", img)
+            return buf.tobytes() if ok else b""
+        except Exception:
+            return b""
+
+    def _v4_llm_cfg(self):
+        """当前可用的 LLM 配置（未启用返回 None）。"""
+        try:
+            cfg = dict(self._ctx.config.get("llm") or {})
+            from app.semantics.llm_resolver import LLMResolver
+
+            if cfg and LLMResolver.from_config(cfg).enabled:
+                return cfg
+        except Exception:
+            pass
+        return None
+
+    # 【A8 修复】注册后 VLM 增强总预算（轴救援+B 路径+自动修正共用一本账；
+    # 90s=用户等待上限，超时跳过留「VLM 补点」按钮手动触发）
+    _VLM_ENHANCE_BUDGET_S = 90
+
+    def _v4_analysis_worker(self, target: ExtractionTarget, manual: bool) -> None:
+        """后台分析（真正 fail-safe：任何 VLM 步骤失败/超时都跳过，
+        基础流程（判型→引擎分析→后处理）必须走完，绝不卡死）。
+
+        【A8 修复】VLM 增强（轴救援/B 路径/自动修正）不再跑在本 worker 里
+        ——旧版在注册关键路径上，用户要等全部 VLM 步骤跑完才能进定标页
+        （verify 每批 ≤180s × N 批 = "永远在验证数据点"）。现在 worker 只做
+        基础流程，注册后另起 _v4_enhance_worker 后台增强。"""
+        llm_cfg = self._v4_llm_cfg()
+        try:
+            from app.vlm.classify import apply_classification, classify_target
+            from app.workbench.v4_pipeline import post_process_target
+
+            # ── 基础流程（必须完成，无 VLM 也能跑）──────────────────
+            self._analysis_step_changed.emit("正在识别目标类型…")
+            png = self._render_classify_image(target)
+            try:
+                result = classify_target(target, png, llm_cfg,
+                                         project_cache=self.project.vlm_cache)
+            except Exception:
+                result = {"kind": "chart", "chart_type": "unknown",
+                          "is_multi_panel": False, "no_split": False,
+                          "table_truncated": "na", "confidence": 0,
+                          "source": "fallback", "evidence": [],
+                          "reason": "判型异常，默认图"}
+            if result.get("source") == "fallback":
+                import threading
+                holder = {"event": threading.Event(), "kind": None}
+                self._classify_fallback.emit(target, holder, result)
+                holder["event"].wait(timeout=30)   # 人工兜底也限时 30s
+                kind = holder.get("kind") or "chart"
+                result = {
+                    "kind": "table" if kind in ("table", "table_cont") else "chart",
+                    "chart_type": "unknown", "is_multi_panel": False,
+                    "no_split": kind == "chart_sub",
+                    "table_truncated": "true" if kind == "table_cont" else "na",
+                    "confidence": 1.0, "source": "manual",
+                    "evidence": ["人工兜底"], "reason": "人工选择",
+                }
+            try:
+                apply_classification(target, result)
+                if (target.kind == "table"
+                        and result.get("table_truncated") == "true"):
+                    prev = next((t for t in reversed(self.project.targets)
+                                 if t.kind == "table" and t.table_cells
+                                 and t.target_id != target.target_id), None)
+                    if prev is not None:
+                        target.continue_table_from = prev.target_id
+            except Exception:
+                logger.exception("判型应用失败（保持默认 chart）")
+
+            self._analysis_step_changed.emit("正在分析图表…")
+            try:
+                self._engine.analyze_target(target)
+                self._maybe_retype_once(target)
+            except Exception as exc:
+                logger.exception("引擎分析失败")
+                # 不抛——继续走后处理（可能 partial 结果）
+
+            self._analysis_step_changed.emit("正在清理和校验…")
+            try:
+                summary = post_process_target(target, engine=self._engine)
+            except Exception:
+                summary = "后处理跳过（异常）"
+        except Exception as exc:
+            import traceback
+            summary = f"分析异常：{exc}"
+            logger.exception("V4 worker 顶层异常")
+        finally:
+            # 无论什么情况都必须发信号回 GUI——绝不卡死在 worker 里
+            self._v4_analysis_ready.emit(target, manual, summary)
+        # 【A8 修复】注册后 VLM 增强总闸（v4.enhance=false 全跳——风险表回滚）
+        if (llm_cfg and target.kind == "chart"
+                and bool(self._ctx.config.get("v4.enhance", True))):
+            import threading
+            threading.Thread(target=self._v4_enhance_worker,
+                             args=(target, llm_cfg), daemon=True).start()
+
+    def _v4_enhance_worker(self, target: ExtractionTarget, llm_cfg: dict) -> None:
+        """【A8 修复】注册后的 VLM 增强链（轴救援→B 路径→自动修正）：
+        墙钟总帽 _VLM_ENHANCE_BUDGET_S，verify 每批回报进度，任何失败跳过。"""
+        import time as _time
+
+        deadline = _time.monotonic() + self._VLM_ENHANCE_BUDGET_S
+        notes: list[str] = []
+        try:
+            from app.vlm.autofix import autofix_target
+            from app.vlm.propose import axis_ticks_rescue, propose_for_panel
+
+            chart_hint = "bar" if (target.chart_type or "") == "bar" else ""
+            for panel in target.panels:
+                if _time.monotonic() > deadline:
+                    notes.append("VLM 增强时间预算耗尽，剩余子图跳过"
+                                 "——可用「VLM 补点」手动触发")
+                    break
+                needs_rescue = all(
+                    len([t for t in (g.ticks if g else [])
+                         if t.value is not None]) < 2
+                    for g in panel.axis_groups) or not panel.axis_groups
+                if needs_rescue:
+                    self._analysis_step_changed.emit(
+                        f"正在读取子图 {panel.label or '?'} 的刻度…")
+                    try:
+                        note = axis_ticks_rescue(
+                            target, panel, self._engine, llm_cfg,
+                            self.project.vlm_cache)
+                        if note:
+                            notes.append(note)
+                    except Exception:
+                        pass    # 跳过此 panel
+            if self._ctx.config.get("v4.bpath", True):
+                for panel in target.panels:
+                    if _time.monotonic() > deadline:
+                        break
+                    if not any(s.points for s in panel.series):
+                        self._analysis_step_changed.emit(
+                            f"正在补充子图 {panel.label or '?'} 的数据点…")
+                        try:
+                            note = propose_for_panel(
+                                target, panel, self._engine, llm_cfg,
+                                self.project.vlm_cache, chart_hint=chart_hint)
+                            if note:
+                                notes.append(note)
+                        except Exception:
+                            pass
+            if _time.monotonic() < deadline:
+                self._analysis_step_changed.emit("正在验证数据点…")
+                # 【Phase3】验证模型第二票（llm_verify 配好才启用删点门）
+                verify_cfg = None
+                v = self._ctx.config.get("llm_verify") or {}
+                if v.get("enabled") and v.get("api_key") and v.get("model"):
+                    verify_cfg = dict(v)
+                    verify_cfg.setdefault("base_url", llm_cfg.get("base_url", ""))
+                try:
+                    fix_note = autofix_target(
+                        target, self._engine, llm_cfg,
+                        self.project.vlm_cache, deadline=deadline,
+                        progress_cb=lambda s: self._analysis_step_changed.emit(s),
+                        verify_cfg=verify_cfg,
+                        auto_fix_enabled=bool(
+                            self._ctx.config.get("auto_fix.enabled", True)))
+                    if fix_note:
+                        notes.append(fix_note)
+                except Exception:
+                    pass
+        except ImportError:
+            pass    # VLM 模块不可用，跳过
+        except Exception:
+            logger.exception("VLM 增强后台任务异常（不影响已注册数据）")
+        finally:
+            try:
+                self._vlm_enhance_done.emit(target, "；".join(notes), bool(notes))
+            except RuntimeError:
+                pass    # 窗口已销毁（关闭/测试竞态）——无处刷新，静默收尾
+
+    def _on_vlm_enhance_done(self, target: ExtractionTarget, message: str,
+                             changed: bool) -> None:
+        """GUI 线程：增强完成——有变更才刷新当前页（不打断用户其它操作）。"""
+        if target is not getattr(self, "_active_target", None):
+            return
+        if changed:
+            current = self._current_panel()
+            if current is not None:
+                page = self.stack.currentWidget()
+                if page is self.axis_page:
+                    self.axis_page.load_panel(target, current)
+                elif page is self.points_page:
+                    self.points_page.load_panel(target, current)
+            self._refresh_problems()
+        self.statusBar().showMessage(
+            ("VLM 增强：" + message) if message else "VLM 增强完成", 8000)
+
+    def _on_vlm_propose_requested(self, target, panel) -> None:
+        """【Phase 2】取点页「VLM 补点」手动触发：救援轴 → B 路径补点（后台）。"""
+        import threading
+
+        llm_cfg = self._v4_llm_cfg()
+        if not llm_cfg:
+            self.statusBar().showMessage(
+                "VLM 补点需要先在「LLM 设置」配置并启用（可选功能）", 6000)
+            return
+
+        def _worker():
+            try:
+                from app.vlm.propose import axis_ticks_rescue, propose_for_panel
+                axis_ticks_rescue(target, panel, self._engine, llm_cfg,
+                                  self.project.vlm_cache)
+                note = propose_for_panel(target, panel, self._engine, llm_cfg,
+                                         self.project.vlm_cache,
+                                         chart_hint=(
+                                             "bar" if (target.chart_type or "") == "bar" else ""))
+                self._vlm_propose_done.emit(target, panel,
+                                            note or "VLM 补点未产出（见问题中心提示）")
+            except Exception as exc:
+                self._vlm_propose_done.emit(target, panel, f"VLM 补点失败：{exc}")
+
+        self.statusBar().showMessage("VLM 补点后台执行中（不阻塞操作）…", 6000)
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_vlm_propose_done(self, target, panel, message: str) -> None:
+        """GUI 线程：补点完成刷新取点页（仍是当前目标/panel 才刷）。"""
+        if target is not getattr(self, "_active_target", None):
+            return
+        current = self._current_panel()
+        if current is panel:
+            self.points_page.load_panel(target, panel)
         self._refresh_problems()
-        # 【手动兜底弹窗】自动定标不可用时明确提示转手动（用户钦定：
-        # WebPlotDigitizer 式——确认后直入定标页加刻度模式）
-        self._maybe_prompt_manual_calibration(target)
+        self.statusBar().showMessage(message, 8000)
+
+    def _maybe_retype_once(self, target: ExtractionTarget) -> None:
+        """【V4】判型错误自愈（只回退一次，留痕不循环）：图链全灭且表链出格 →
+        chart→table；表链 0 单元格且图链建轴 → table→chart。"""
+        try:
+            if (target.kind == "chart" and target.panels
+                    and all(not p.axis_groups
+                            and not any(s.points for s in p.series)
+                            for p in target.panels)):
+                target.kind = "table"
+                target.panels = []
+                self._engine.analyze_target(target)
+                if target.table_cells:
+                    target.auto_evidence = list(target.auto_evidence) + [
+                        "[V4判型回退] chart→table（图链全灭且表格链还原出单元格）"]
+                    return
+                target.kind = "chart"      # 都失败：还原 chart 原判
+            elif target.kind == "table" and not target.table_cells:
+                target.kind = "chart"
+                self._engine.analyze_target(target)
+                if any(p.axis_groups for p in target.panels):
+                    target.auto_evidence = list(target.auto_evidence) + [
+                        "[V4判型回退] table→chart（表格链 0 单元格且图链建轴成功）"]
+                    return
+                target.kind = "table"
+        except Exception:
+            logger.exception("判型回退失败（保持原判）")
+
+    def _on_classify_fallback(self, target, holder, vlm_result) -> None:
+        """GUI 线程：人工四选兜底弹窗（V2 遗留交互，V4 仅兜底时出现）。"""
+        if getattr(self, "_automation", False):
+            # 【V4 批次0 §5.7】automation 模式自动应答（生产模式"人工永远优先"零影响）
+            fallback = self._ctx.config.get("automation.classify_fallback", "chart")
+            holder["kind"] = fallback or "chart"
+            holder["event"].set()
+            return
+        from app.gui.pages.document_page import _ask_target_kind
+
+        kind = _ask_target_kind(self, target.bbox_pt)
+        holder["kind"] = kind if kind else "chart"
+        holder["event"].set()
+
+    def _on_v4_analysis_ready(self, target: ExtractionTarget, manual: bool,
+                              summary: str) -> None:
+        """GUI 线程：注册分析完成的目标。异常必须显示，绝不能静默卡死。"""
+        self._dismiss_analysis_banner()
+        try:
+            if "失败" in summary and not target.panels and not target.table_cells:
+                from PySide6.QtWidgets import QMessageBox
+                QMessageBox.warning(self, "目标分析失败",
+                                    f"{summary[:500]}\n可尝试更精确地框选。")
+                return
+            self._start_bg_semantics(target)
+            rep = getattr(self, "_pending_semantic_report", None)
+            if rep is not None:
+                try:
+                    target.semantic_report = rep.to_dict()
+                except Exception:
+                    pass
+                self._pending_semantic_report = None
+            for warn in getattr(self, "_pending_semantic_warnings", []) or []:
+                if target.panels:
+                    target.panels[0].warnings.append(warn)
+            self._pending_semantic_warnings = []
+            self._apply_llm_semantics(target)
+            self._build_target_schema(target)
+            if getattr(target, "continue_table_from", ""):
+                self._merge_continued_table(target)
+            elif target.kind == "table" and target.table_cells:
+                self.doc_page._last_table_target_id = target.target_id
+            if manual and not target.figure_no:
+                self._ask_figure_identity(target)
+            self.project.targets.append(target)
+            self._refresh_target_list()
+            self._active_target = target
+            self._active_panel_index = 0
+            # 【UX 修复】必须进定标页（即使 panels 空也切页显示状态，
+            # 绝不静默卡死在原文页）
+            if target.panels:
+                self._enter_panel_stage()
+            else:
+                self._switch_stage("axis")
+                self.flow.set_step(4)
+                self.statusBar().showMessage(
+                    "分析完成但未检出子图——可回到原文重新框选更精确区域", 8000)
+            self._refresh_problems()
+            self._maybe_prompt_manual_calibration(target)
+            self.statusBar().showMessage(f"{summary[:200]}", 8000)
+        except Exception as exc:
+            import traceback
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.critical(
+                self, "分析后注册失败",
+                f"{exc}\n{traceback.format_exc()[-300:]}\n"
+                f"目标数据可能不完整，可尝试重新框选。")
 
     def _maybe_prompt_manual_calibration(self, target) -> None:
-        """检测自动定标不可用的轴 → 弹窗提示手动（确认后直入定标页加刻度）。"""
+        """检测自动定标不可用的轴 → 非模态提示转手动（可继续操作主窗）。"""
         try:
             reasons = []
             for i, panel in enumerate(target.panels):
@@ -502,50 +911,115 @@ class WorkbenchWindow(QMainWindow):
                                        f"（{'未检出' if g is None else '刻度不足'}）")
             if not reasons:
                 return
-            from PySide6.QtWidgets import QMessageBox
-            ret = QMessageBox.question(
-                self, "需要手动定标",
+            from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+
+            dialog = QDialog(self)
+            dialog.setWindowTitle("需要手动定标（可继续操作界面）")
+            dialog.setModal(False)
+            dialog.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+            dialog._target = target
+            dialog._main_window = self
+            layout = QVBoxLayout(dialog)
+            tip = QLabel(
                 "以下轴无法自动定标：\n  " + "\n  ".join(reasons[:4]) +
                 "\n\n常见原因：位图小字标签 OCR 读不到。\n"
                 "手动定标只需在图上点 2 个刻度位置并输入数值即可建轴。\n\n"
-                "是否现在进入手动定标？",
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
-            if ret != QMessageBox.Yes:
-                return
-            self._switch_stage("axis")
-            panel = target.panels[0]
-            self._active_panel_index = 0
-            self.axis_page.load_panel(target, panel)
-            self.axis_page.btn_add_tick.setChecked(True)
-            self.statusBar().showMessage(
-                "手动定标模式：点击图中刻度位置 → 输入数值；两个刻度即可建轴，"
-                "完成后到取点页可「图上添加点」", 10000)
+                "是否现在进入手动定标？（可稍后操作）")
+            tip.setWordWrap(True)
+            layout.addWidget(tip)
+            btn_row = QHBoxLayout()
+            btn_yes = QPushButton("现在进入手动定标")
+            btn_no = QPushButton("稍后再说")
+            btn_row.addWidget(btn_yes)
+            btn_row.addWidget(btn_no)
+            btn_row.addStretch(1)
+            layout.addLayout(btn_row)
+
+            def _enter():
+                self._switch_stage("axis")
+                dialog._target_panel = target.panels[0] if target.panels else None
+                self._active_panel_index = 0
+                if dialog._target_panel is not None:
+                    self.axis_page.load_panel(target, dialog._target_panel)
+                self.axis_page.btn_add_tick.setChecked(True)
+                self.statusBar().showMessage(
+                    "手动定标模式：点击图中刻度位置 → 输入数值；两个刻度即可建轴，"
+                    "完成后到取点页可「图上添加点」", 10000)
+                dialog.close()
+
+            btn_yes.clicked.connect(_enter)
+            btn_no.clicked.connect(dialog.close)
+            dialog.show()
         except Exception:
             pass
 
     def _ask_figure_identity(self, target: ExtractionTarget) -> None:
-        """【E4】图号未确认 → 登记表下拉选择（同页候选 + 全文档候选）。"""
+        """【E4 + UX 修复】图号未确认 → 非模态对话框：不阻塞主窗，
+        可翻页/滚动文献查看图号；支持下拉选+手动输入。"""
         registry = getattr(self._engine, "caption_registry", None)
-        if registry is None or not registry.entries:
+        entries = (registry.candidates_for_page(target.page_no) or registry.entries) \
+            if registry is not None and registry.entries else []
+        if not entries:
             self.statusBar().showMessage(
-                "图号未确认（本页无 caption 匹配，文档也未扫到登记表）——可继续取数", 6000)
+                "图号未确认（本页无 caption 匹配，文档也未扫到登记表）——"
+                "可继续取数，后续在目标列表右键补填", 8000)
             return
-        from PySide6.QtWidgets import QInputDialog
 
-        entries = registry.candidates_for_page(target.page_no) or registry.entries
-        labels = [f"{e.figure_no}（第{e.page_no}页）" for e in entries]
-        labels.insert(0, "跳过（保持图号未确认）")
-        which, ok = QInputDialog.getItem(
-            self, "图号确认", "本目标未匹配到 caption——请从登记表选择图号：",
-            labels, 0, False)
-        if ok and which != labels[0]:
-            entry = entries[labels.index(which) - 1]
-            target.figure_no = entry.figure_no
-            target.caption = target.caption or entry.text
+        from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout,
+                                        QLabel, QLineEdit, QPushButton,
+                                        QVBoxLayout)
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("图号确认（可翻页查看文献）")
+        dialog.setModal(False)
+        dialog.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        dialog.setMinimumWidth(420)
+        layout = QVBoxLayout(dialog)
+        tip = QLabel("本目标未匹配到 caption——请翻页/滚动文献确认图号后选择。\n"
+                     "也可以直接手动输入（如 Fig. 2 / Table 3）。")
+        tip.setWordWrap(True)
+        tip.setStyleSheet("color: gray;")
+        layout.addWidget(tip)
+        labels = ["跳过（保持图号未确认）"] + [
+            f"{e.figure_no}（第{e.page_no}页）" for e in entries]
+        combo = QComboBox()
+        combo.addItems(labels)
+        combo.setMinimumWidth(300)
+        layout.addWidget(QLabel("从登记表选择："))
+        layout.addWidget(combo)
+        manual_edit = QLineEdit()
+        manual_edit.setPlaceholderText("手动输入图号（如 Fig. 2 / Table 3）")
+        manual_edit.setMinimumWidth(300)
+        layout.addWidget(QLabel("或手动输入："))
+        layout.addWidget(manual_edit)
+
+        def _apply():
+            manual_text = manual_edit.text().strip()
+            if manual_text:
+                target.figure_no = manual_text
+            else:
+                idx = combo.currentIndex()
+                if idx > 0:
+                    entry = entries[idx - 1]
+                    target.figure_no = entry.figure_no
+                    target.caption = target.caption or entry.text
+            if target.figure_no and target.figure_schema is not None:
+                target.figure_schema.figure_no = target.figure_no
             self._refresh_target_list()
-            if target.figure_schema is not None:
-                target.figure_schema.figure_no = entry.figure_no
-            self.statusBar().showMessage(f"图号已确认为 {entry.figure_no}", 6000)
+            self.statusBar().showMessage(
+                f"图号已确认为 {target.figure_no}", 6000)
+            dialog.close()
+
+        btn_row = QHBoxLayout()
+        btn_ok = QPushButton("确认")
+        btn_ok.clicked.connect(_apply)
+        btn_skip = QPushButton("跳过")
+        btn_skip.clicked.connect(dialog.close)
+        btn_row.addWidget(btn_ok)
+        btn_row.addWidget(btn_skip)
+        btn_row.addStretch(1)
+        layout.addLayout(btn_row)
+        dialog.show()
 
     def _build_target_schema(self, target: ExtractionTarget) -> None:
         """【E3↑】图表语义结构：规则部分即时（图号/x_var/metrics/caption 挖掘），
@@ -647,7 +1121,8 @@ class WorkbenchWindow(QMainWindow):
         if target is None or not bbox_pt:
             return
         try:
-            message = self._engine.apply_legend_selection(target, page_no, bbox_pt)
+            with self._busy("正在按图例重命名系列"):
+                message = self._engine.apply_legend_selection(target, page_no, bbox_pt)
         except Exception as exc:
             self.statusBar().showMessage(f"图例应用失败：{exc}", 8000)
             return
@@ -732,12 +1207,16 @@ class WorkbenchWindow(QMainWindow):
             "双击表格行可精确编辑；确认后导出")
 
     def _points_confirmed(self) -> None:
-        """确认后的四选择：重新取点 / 重新定标 / 换图换表（累加）/ 保存并导出。"""
+        """确认后的四选择（非模态：不阻塞主窗操作）。"""
         from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
         self.flow.set_step(9)
         dialog = QDialog(self)
-        dialog.setWindowTitle("下一步")
+        dialog.setWindowTitle("下一步（可继续操作界面）")
+        dialog.setModal(False)          # 【UX 修复】非模态
+        dialog.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        dialog._main_window = self
+        dialog._target = self._active_target
         layout = QVBoxLayout(dialog)
         tip = QLabel("本 Panel 数据已确认。请选择下一步：")
         tip.setStyleSheet("font-size: 14px;")
@@ -746,53 +1225,61 @@ class WorkbenchWindow(QMainWindow):
         style = ("QPushButton { font-size: 15px; font-weight: bold; padding: 14px 16px;"
                  " border: 2px solid #b9cfe8; border-radius: 8px; }"
                  "QPushButton:hover { background: #dcebfb; }")
-        btn_reextract = QPushButton("重新取点\n按当前定标重新自动取点（更新本图数据）")
+        btn_reextract = QPushButton("重新取点\n按当前定标重新自动取点")
         btn_recal = QPushButton("重新定标\n回到 XY 定标修改刻度/模型")
-        btn_switch = QPushButton("换图 / 换表\n回到原文选择其他目标（数据累加）")
+        btn_switch = QPushButton("换图 / 换表\n回到原文选择其他目标")
         btn_save = QPushButton("保存并导出\nExcel / CSV / 工程 全部打包")
         for b in (btn_reextract, btn_recal, btn_switch, btn_save):
             b.setMinimumSize(190, 100)
             b.setStyleSheet(style)
             row.addWidget(b)
         layout.addLayout(row)
-        choice = {"action": None}
-        btn_reextract.clicked.connect(lambda: (choice.__setitem__("action", "reextract"), dialog.accept()))
-        btn_recal.clicked.connect(lambda: (choice.__setitem__("action", "recal"), dialog.accept()))
-        btn_switch.clicked.connect(lambda: (choice.__setitem__("action", "switch"), dialog.accept()))
-        btn_save.clicked.connect(lambda: (choice.__setitem__("action", "save"), dialog.accept()))
-        dialog.exec()
-        action = choice["action"]
-        if action == "reextract":
-            target = self._active_target
+
+        def _run_action(action):
+            dialog.close()
+            win = dialog._main_window
+            target = dialog._target
             if target is None:
                 return
-            self.statusBar().showMessage("正在按当前定标重新取点…")
-            from PySide6.QtCore import QTimer
+            if action == "reextract":
+                win.statusBar().showMessage("⏳ 正在按当前定标重新取点…")
+                QApplication.processEvents()
+                from PySide6.QtCore import QTimer
 
-            def _do_reextract():
-                try:
-                    message = self._engine.re_extract(target)
-                    self.statusBar().showMessage(message or "重新取点完成（本图数据已更新）", 6000)
-                except Exception as exc:
-                    self.statusBar().showMessage(f"重新取点失败：{exc}", 6000)
-                    return
-                panel = self._current_panel()
+                def _do_reextract():
+                    try:
+                        message = win._engine.re_extract(target)
+                        from app.workbench.v4_pipeline import post_process_target
+                        post_msg = post_process_target(target, engine=win._engine)
+                        win.statusBar().showMessage(
+                            f"{message or '重新取点完成'}；{post_msg}", 8000)
+                    except Exception as exc:
+                        win.statusBar().showMessage(f"重新取点失败：{exc}", 6000)
+                        return
+                    panel = win._current_panel()
+                    if panel is not None:
+                        win.points_page.load_panel(target, panel)
+                    win._refresh_problems()
+
+                QTimer.singleShot(0, _do_reextract)
+            elif action == "recal":
+                panel = win._current_panel()
                 if panel is not None:
-                    self.points_page.load_panel(target, panel)
-                self._refresh_problems()
+                    win._switch_stage("axis")
+                    win.flow.set_step(4)
+                    win.axis_page.load_panel(target, panel)
+                    win.statusBar().showMessage(
+                        "已回到 XY 定标——修改刻度后数据立即重算，确认后重新取点")
+            elif action == "switch":
+                win._back_to_document()
+            elif action == "save":
+                win._export_dialog()
 
-            QTimer.singleShot(0, _do_reextract)
-        elif action == "recal":
-            panel = self._current_panel()
-            if panel is not None:
-                self._switch_stage("axis")
-                self.flow.set_step(4)
-                self.axis_page.load_panel(self._active_target, panel)
-                self.statusBar().showMessage("已回到 XY 定标——修改刻度后数据立即重算，确认后重新取点")
-        elif action == "switch":
-            self._back_to_document()
-        elif action == "save":
-            self._export_dialog()
+        btn_reextract.clicked.connect(lambda: _run_action("reextract"))
+        btn_recal.clicked.connect(lambda: _run_action("recal"))
+        btn_switch.clicked.connect(lambda: _run_action("switch"))
+        btn_save.clicked.connect(lambda: _run_action("save"))
+        dialog.show()
 
     def _apply_llm_semantics(self, target: ExtractionTarget) -> None:
         """LLM 语义增强（可选）：caption → 误差类型/单位；定标兜底。
@@ -968,28 +1455,64 @@ class WorkbenchWindow(QMainWindow):
         self._log_correction_snapshot()
         work_root = self._ctx.config.resolve_path(self._ctx.config.get("tasks.work_root", "tasks"))
         path = default_project_path(work_root, self.project.document_path)
-        save_project(self.project, path)
+        with self._busy("正在保存工程"):
+            save_project(self.project, path)
         self.statusBar().showMessage(f"工程已保存：{path}", 8000)
 
     def _resume_project(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "恢复工程", "", f"工程 (*{'.sfeproj'})")
         if not path:
             return
+        self.load_project_file(path)
+
+    def load_project_file(self, path) -> None:
+        """【批次5 Phase4】恢复工程（argv 双击直开与「恢复工程…」共用）：
+        zip 单文件工程自包含原文副本——原路径失效时自动解出兜底。"""
         try:
-            project = load_project(Path(path))
-            if not Path(project.document_path).exists():
-                QMessageBox.warning(self, "恢复失败", f"原文不存在：{project.document_path}")
-                return
-            self.open_document(Path(project.document_path))
-            ok, message = verify_document(project, self._document)
+            from app.workbench.project_store import extract_source_pdf
+            with self._busy("正在恢复工程"):
+                project = load_project(Path(path))
+                doc_path = Path(project.document_path) \
+                    if project.document_path else None
+                if doc_path is not None and not doc_path.exists():
+                    # 原文移位/换机：从 zip 工程解出 source 副本（§八 自包含）
+                    rescued = extract_source_pdf(
+                        Path(path), Path(path).parent / "_sfeproj_source")
+                    if rescued is not None:
+                        project.document_path = str(rescued)
+                        self.statusBar().showMessage(
+                            f"原文原路径已失效——已从工程内副本恢复：{rescued.name}",
+                            10000)
+                    else:
+                        QMessageBox.warning(
+                            self, "恢复失败",
+                            f"原文不存在：{project.document_path}\n"
+                            f"且该工程不含原文副本（旧版工程）——请把原文放回原路径后再试")
+                        return
+                self.open_document(Path(project.document_path))
+                ok, message = verify_document(project, self._document)
             if not ok:
                 QMessageBox.warning(self, "文档变化", message)
             self.project = project
             self._refresh_target_list()
             self._refresh_problems()
-            self.statusBar().showMessage(f"工程已恢复（{len(project.targets)} 个目标，人工校核状态完整保留）")
+            self.statusBar().showMessage(
+                f"工程已恢复（{len(project.targets)} 个目标，人工校核状态完整保留）")
         except Exception as exc:
             QMessageBox.critical(self, "恢复失败", str(exc))
+
+    def _autofix_counts(self) -> tuple[int, int]:
+        """(自动修正/删合计, 自动删点数)——导出审阅门与 §九-1 汇总行用。"""
+        moved = deleted = 0
+        for t in self.project.targets:
+            for p in t.panels:
+                for s in p.series:
+                    moved += sum(1 for pt in s.points
+                                 if pt.extra.get("vlm_auto_fix"))
+                for w in p.warnings:
+                    if w.get("code") == "VLM_AUTO_DELETED":
+                        deleted += 1
+        return moved, deleted
 
     def _export_dialog(self) -> None:
         directory = QFileDialog.getExistingDirectory(self, "选择导出目录（第⑩步）")
@@ -1002,18 +1525,29 @@ class WorkbenchWindow(QMainWindow):
             from app.io.exporter import export_workbench, preview_user_sheet
 
             self._log_correction_snapshot()
-            user_overrides = self._preview_export_headers()
+            # 【§九-1/2】有自动修正时默认先审阅（可改可取消）；无修正不强制
+            autofix_n, deleted_n = self._autofix_counts()
+            require_review = bool(self._ctx.config.get(
+                "export.require_review_with_autofix", True))
+            user_overrides = self._preview_export_headers() \
+                if (autofix_n or deleted_n) and require_review else {}
             # 统一打包目录 export_<时间戳>/：xlsx + 工程 json + images/ 同处，另附整包 zip
             bundle = Path(directory) / f"export_{_time.strftime('%Y%m%d_%H%M%S')}"
-            outputs = export_workbench(self.project, self._engine, bundle,
-                                       user_overrides=user_overrides)
-            zip_path = bundle.with_suffix(".zip")
-            _shutil.make_archive(str(bundle), "zip", root_dir=str(bundle))
+            with self._busy("正在导出数据（表格+图+打包）"):
+                outputs = export_workbench(self.project, self._engine, bundle,
+                                           user_overrides=user_overrides)
+                zip_path = bundle.with_suffix(".zip")
+                _shutil.make_archive(str(bundle), "zip", root_dir=str(bundle))
             self.flow.set_step(10)
             summary = "\n".join(f"{k}: {Path(str(v)).name}" for k, v in outputs.items())
+            review_line = (f"\n⚠️ 本次含 {autofix_n + deleted_n} 处自动修正"
+                           f"（其中自动删点 {deleted_n} 个），"
+                           f"逐条对账见 Corrections sheet\n"
+                           if (autofix_n or deleted_n) else "")
             QMessageBox.information(
                 self, "导出完成（统一打包）",
-                f"目录：{bundle}\n整包 ZIP：{zip_path.name}\n\n{summary}\n\n"
+                f"目录：{bundle}\n整包 ZIP：{zip_path.name}\n\n{summary}\n"
+                f"{review_line}\n"
                 "Sheet1 = 用户格式（A1/表头/长表，与人工 xlsx 同构）；"
                 "另有 5 个参考 sheet（Raw_Auto / Final_Confirmed / Corrections / Warnings / Traceability）")
             self.statusBar().showMessage("✅ 全流程完成——所有产物在统一目录并已打 zip 包")
@@ -1026,9 +1560,10 @@ class WorkbenchWindow(QMainWindow):
         对话框展示 Sheet1 的 A1 与 r4 表头及各字段来源（LLM/rule/caption），
         用户可直接编辑；取消则放弃导出。
         """
-        from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout,
-                                       QLabel, QLineEdit, QPushButton,
-                                       QTableWidget, QTableWidgetItem, QVBoxLayout)
+        from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox,
+                                       QHBoxLayout, QLabel, QLineEdit,
+                                       QPushButton, QTableWidget,
+                                       QTableWidgetItem, QVBoxLayout)
 
         from app.io.exporter import preview_user_sheet
 
@@ -1058,6 +1593,11 @@ class WorkbenchWindow(QMainWindow):
         table.horizontalHeader().setStretchLastSection(True)
         table.setMinimumHeight(64)
         layout.addWidget(table)
+        # 【批次6 §七 Phase5】"以后直接导出"勾选：写 user.yaml
+        # export.require_review_with_autofix=false（下次起跳过预览；
+        # 随时可在 user.yaml 改回 true 恢复审阅）
+        skip_check = QCheckBox("以后直接导出，跳过此预览（可在 user.yaml 改回）")
+        layout.addWidget(skip_check)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(dialog.accept)
@@ -1065,6 +1605,12 @@ class WorkbenchWindow(QMainWindow):
         layout.addWidget(buttons)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return {}
+        if skip_check.isChecked():
+            try:
+                self._ctx.config.save_user_section(
+                    "export", {"require_review_with_autofix": False})
+            except Exception:
+                pass
         return {
             "a1": a1_edit.text().strip() or preview["a1"],
             "header": [table.item(0, c).text().strip() if table.item(0, c) else name
@@ -1089,13 +1635,61 @@ class WorkbenchWindow(QMainWindow):
         return panels[0] if panels else None
 
     def _switch_stage(self, stage: str) -> None:
-        self.stack.setCurrentWidget({
-            "document": self.doc_page, "axis": self.axis_page, "points": self.points_page,
-        }[stage])
-        # 原文阶段收起左栏（整幅阅读）；目标阶段恢复目标列表（第四十三节）
+        """【UX 修复】阶段切换：原文=文献全宽；定标/取点=参考栏默认收起（可展开）。"""
+        if stage == "document":
+            self.stack.setVisible(False)
+            self.doc_page.setVisible(True)
+            self._left_panel.setVisible(True)     # 原文阶段参考栏是主体，强制全显
+            self.btn_toggle_refs.blockSignals(True)
+            self.btn_toggle_refs.setChecked(False)  # 复位（不触发收起副作用）
+            self.btn_toggle_refs.setEnabled(False)
+            self.btn_toggle_refs.blockSignals(False)
+        else:
+            was_hidden = not self.stack.isVisible()
+            self.stack.setVisible(True)
+            self.stack.setCurrentWidget({
+                "axis": self.axis_page, "points": self.points_page,
+            }[stage])
+            if was_hidden:
+                # 【批次1d】新进定标/取点：参考栏默认收起（用户拍板）；比例
+                # 强制 15:85（stack 隐藏期间文献独占全宽，Qt 不自动恢复）
+                w = self.stage_splitter.width() or self.width()
+                self.stage_splitter.setSizes([int(w * 0.15), int(w * 0.85)])
+                self.btn_toggle_refs.setEnabled(True)
+                if not self.btn_toggle_refs.isChecked():
+                    self._left_panel.setVisible(False)
+                    self.doc_page.setVisible(False)
+            elif self.btn_toggle_refs.isChecked():
+                # axis↔points 互切保持用户已展开的选择（收起状态同样保持）
+                w = self.stage_splitter.width() or self.width()
+                self.stage_splitter.setSizes([int(w * 0.15), int(w * 0.85)])
+        # 【批次1c】文献缩略图栏只在原文阶段显示（页码导航属原文浏览）——
+        # 定标/取点阶段文献只剩纯预览一栏，核心工作区更宽
+        self.doc_page.thumbnails.setVisible(stage == "document")
+        # 原文阶段收起左栏（整幅阅读）；目标阶段恢复目标列表
         self.target_list.setVisible(stage != "document")
         self.btn_back_doc.setVisible(stage != "document")
         self.btn_del_target.setVisible(stage != "document")
+
+    def _toggle_refs(self, checked: bool) -> None:
+        """【批次1d 用户拍板③】定标/取点环节参考栏（目标列表+文献）展开/收起。"""
+        from PySide6.QtWidgets import QApplication
+
+        current = self.stack.currentWidget() if self.stack.isVisible() else None
+        if current is None:
+            return          # 原文阶段参考栏是主体，不响应收起
+        self._left_panel.setVisible(checked)
+        self.doc_page.setVisible(checked)
+        QApplication.processEvents()
+        if checked:
+            # 展开排版：外层 [170, 其余] + 阶段 15:85（隐藏期间 splitter 尺寸
+            # 已被单侧占位，显式恢复比例）
+            outer = self._left_panel.parentWidget()
+            if hasattr(outer, "setSizes"):
+                outer.setSizes([170, max(outer.width() - 170, 100)])
+            w = self.stage_splitter.width() or self.width()
+            self.stage_splitter.setSizes([int(w * 0.15), int(w * 0.85)])
+            QApplication.processEvents()
 
     def closeEvent(self, event) -> None:  # noqa: N802
         if self.project.targets and self.project.document_path:

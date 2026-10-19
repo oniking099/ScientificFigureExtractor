@@ -75,6 +75,32 @@ review:
 export:
   default_format: xlsx
   sheet_per_figure: true
+  # 【§九-2】含自动修正的导出默认先审阅（预览可改可取消；false=跳过预览）
+  require_review_with_autofix: true
+
+# 【V4 批次0】AVL 自动化验证（仅 --automation 开发模式读取；不进打包 exe）
+automation:
+  # 判型人工兜底的自动应答值（chart | table | table_cont | chart_sub）
+  classify_fallback: "chart"
+
+# 【批次6 开关总收】V4 能力三开关（关=对应能力跳过，风险表回滚路径）
+v4:
+  crop_isolation: true     # 裁剪隔离剔除（关=不剔除框外点，退回整 panel）
+  bpath: true              # VLM B 路径补点（关=0 点面板不自动补，可用按钮手动）
+  enhance: true            # 注册后 VLM 增强链总闸（关=轴救援/B路径/autofix 全跳）
+
+# 【Phase3 §4.5】自动修正总开关（关=只标 suggest_delete 不挪不删）
+auto_fix:
+  enabled: true
+
+# 【Phase3】异构双模型验证组（自动删点第二票）：enabled 且配好凭据时，
+# suggest_delete 候选需 主P5+验证P5 双票一致 且命中三类证据（§4.4）才真删；
+# 不配=单模型模式（永远只标不删）。可用同一厂商不同模型（如 deepseek-v4-pro）
+llm_verify:
+  enabled: false
+  base_url: ""
+  api_key: ""
+  model: ""
 
 gui:
   language: zh
