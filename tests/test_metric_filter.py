@@ -1,4 +1,4 @@
-"""【批2·项4 证据】参数域过滤：mock 判定非参数系列 → target 标注+导出跳过。"""
+"""【批2·项4 证据】参数域判定只标注疑似系列，不擅自删导出数据。"""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def _target_with_two_series():
     return t, s1, s2
 
 
-def test_metric_filter_marks_and_exporter_skips(monkeypatch):
+def test_metric_filter_marks_suspect_series(monkeypatch):
     def _judge(self, prompt):
         # 契约：decorative_inset 非参数，gs 是参数
         is_metric = "gs" in prompt and "decorative" not in prompt.split("系列名")[-1][:60]
@@ -42,7 +42,7 @@ def test_metric_filter_marks_and_exporter_skips(monkeypatch):
     codes = [w["code"] for w in panel.warnings]
     assert "NON_METRIC_SERIES" in codes
 
-    # 导出：Sheet1 长表跳过 decorative_inset（序列化往返后再验导出）
+    # 旧字段只记录疑似判断，序列化后仍须保留供人工核对。
     d = tgt.to_dict()
     tgt2 = ExtractionTarget.from_dict(d)
     assert tgt2.non_metric_series == ["decorative_inset"]

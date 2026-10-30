@@ -91,7 +91,7 @@ def test_marker_drag_real_mouse(qapp):
     marker = MovableMarker(100, 100, radius=7)
     view.scene().addItem(marker)
     drag(view, 100, 100, 140, 100)
-    center_x = marker.pos().x() + 7
+    center_x = marker.mapToScene(marker.rect().center()).x()
     assert abs(center_x - 140) < 2, f"真鼠标拖动未生效：圈心仍在 {center_x}"
 
 
@@ -102,7 +102,7 @@ def test_middle_button_pan_not_move_marker(qapp):
     marker = MovableMarker(100, 100, radius=7)
     view.scene().addItem(marker)
     drag(view, 100, 100, 140, 100, button=Qt.MouseButton.MiddleButton, steps=3)
-    assert abs(marker.pos().x() + 7 - 100) < 2, "中键平移不应移动图元"
+    assert abs(marker.mapToScene(marker.rect().center()).x() - 100) < 2, "中键平移不应移动图元"
 
 
 def test_rubber_mode_still_works(qapp):
@@ -212,7 +212,7 @@ def test_left_drag_empty_area_pans(qapp):
     h0 = view.horizontalScrollBar().value()
     drag(view, 300, 150, 340, 150)          # 空白处左键拖
     assert view.horizontalScrollBar().value() != h0, "左键空白拖动应平移视图"
-    assert abs(marker.pos().x() + 7 - 100) < 2, "空白拖动不应移动图元"
+    assert abs(marker.mapToScene(marker.rect().center()).x() - 100) < 2, "空白拖动不应移动图元"
 
 
 def test_axis_crop_box_stable_across_table_edit(qapp):
@@ -348,13 +348,13 @@ def test_axis_page_table_pixel_edit_updates_scene(qapp):
     old_x = None
     for m, g, t in page._tick_markers:
         if t is group.ticks[0]:
-            old_x = m.pos().x() + m._radius
+            old_x = m.mapToScene(m.rect().center()).x()
     table.item(0, 1).setText("150")                 # 像素列 100 → 150
     QApplication.processEvents()
     assert group.ticks[0].pixel == 150, "表格像素编辑未写入 tick.pixel"
     new_x = None
     for m, g, t in page._tick_markers:
         if t is group.ticks[0]:
-            new_x = m.pos().x() + m._radius
+            new_x = m.mapToScene(m.rect().center()).x()
     assert new_x is not None and abs(new_x - old_x - 50) < 3, \
         f"表格改像素后场景刻度圈未联动：{old_x} → {new_x}（应 +50）"

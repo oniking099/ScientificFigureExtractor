@@ -14,6 +14,7 @@ import numpy as np
 
 from ..errorbars.errorbar_detector import ErrorbarDetector
 from ..models.schemas import Point
+from .bar_structure import _bar_saturation_gate, outlined_bar_rectangles, filled_bar_rectangles
 from .base_parser import ParseContext, RawChartResult
 
 
@@ -49,20 +50,10 @@ class BarChartParser:
             return result
         image = ctx.image
         hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
-        # 【M5-3 三件套①】自适应饱和门：固定 S>50 对科研低饱和配色过严
-        # （位图实测真柱全筛不到）——改为"plot 区内饱和度分布的高分位"：
-        # 若区内存在明显彩色柱（S 分布双峰），门=谷值；全灰图回落固定 50。
         y1, y2 = int(max(0, plot.y1)), int(min(image.shape[0], plot.y2))
         x1, x2 = int(max(0, plot.x1)), int(min(image.shape[1], plot.x2))
-        s_plot = hsv[y1:y2, x1:x2, 1]
-        # 【M5 续·分位数方案】固定 S>50 对位图低饱和科研配色漏柱（Jothi
-        # 实测真柱 S≈40-70 全筛不到，S>50 的域全是图例色块）。改"背景 75
-        # 分位 + 25 余量"，边界 [35, 80]：白底合成图背景 S≈0 → 门=35，与
-        # 固定 50 检出域相同（背景无 S∈(35,50) 像素带，零回归风险）；浅彩
-        # 背景自动抬高防灰噪。上次双峰谷方案因谷值不稳回滚，本方案不找
-        # 谷、纯分位数，行为单调可预期。
-        bg_s = float(np.percentile(s_plot, 75)) if s_plot.size else 0.0
-        s_gate = float(min(80.0, max(35.0, bg_s + 25.0)))
+        # 只采 plot 边缘背景；整区分位数会把占面积较大的低饱和宽柱当背景。
+        s_gate = _bar_saturation_gate(hsv[y1:y2, x1:x2])
         # 柱体 = 饱和色实心块（文字/轴为黑，网格为浅灰）。
         # 分桶策略：不同系列颜色不同——按色相分桶后各自取连通域，
         # 相邻不同色柱不会被连通（禁止用全局闭运算，会把成组柱桥接成块）。
@@ -76,9 +67,10 @@ class BarChartParser:
         row_density = rows_any.sum(axis=1)
         block_rows = np.nonzero(row_density > 0)[0]
         if len(block_rows) > 4:
-            top_block_end = y1 + block_rows[np.argmax(np.diff(block_rows) > 12) + 1]                 if (np.diff(block_rows) > 12).any() else y2
-            # 顶部独立带（与主体有 >12px 空隙）且高度 <25% 区高 = 图例带
-            if top_block_end - y1 < 0.25 * (y2 - y1) and top_block_end < y2 - 20:
+            gaps = np.flatnonzero(np.diff(block_rows) > 0.03 * plot.height)
+            # 首段终点是空隙前一行，不能取下一段（真柱）的起点。
+            top_block_end = y1 + block_rows[gaps[0]] + 1 if len(gaps) else y2
+            if top_block_end - y1 < 0.25 * (y2 - y1) and top_block_end < y2 - 0.05 * plot.height:
                 # 豁免：顶部带内存在"贴底长柱"（从带内一直延伸到 plot 底）
                 # = 真柱的一部分，不剔（合成图矮组柱曾误删）
                 col_any = (region[y1:top_block_end, x1:x2] > 0).any(axis=0)
@@ -91,8 +83,17 @@ class BarChartParser:
         plot_area = plot.width * plot.height
         small_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
 
+        fill_support = {}
         def _scan_mask(bucket_mask: np.ndarray, dark: bool = False) -> None:
-            bucket_mask = cv2.morphologyEx(bucket_mask, cv2.MORPH_CLOSE, small_kernel, iterations=1)
+            if dark or "independent_xy_frame" not in ctx.axis_detection.evidence:
+                # Keep unverified placeholder/cropped paths unchanged. Coordinate
+                # correction is limited to the independently measured frame path.
+                bucket_mask = cv2.morphologyEx(bucket_mask, cv2.MORPH_CLOSE, small_kernel, iterations=1)
+            else:
+                # Complementary anchors close gaps without translating the source
+                # or dropping its right/bottom edge when the object touches the ROI.
+                bucket_mask = cv2.erode(cv2.dilate(bucket_mask, small_kernel, anchor=(0, 0)),
+                                        small_kernel, anchor=(1, 1))
             n, labels, stats, _centroids = cv2.connectedComponentsWithStats(bucket_mask, 8)
             for label in range(1, n):
                 bx, by, bw, bh, area = stats[label]
@@ -116,6 +117,7 @@ class BarChartParser:
                     top_y=float(by), bottom_y=float(by + bh),
                     score=0.6 + min(0.3, area / plot_area), reason="实心色块",
                 ))
+                fill_support[id(bars[-1])] = area / (bw * bh)
 
         # 彩色桶扫描
         for bucket in np.unique(hue[region > 0] // 8):
@@ -128,14 +130,21 @@ class BarChartParser:
         if dark_region.any():
             _scan_mask(dark_region, dark=True)
 
-        # 基线锚定（【M5 续·自锚定】）：真柱底部贴 x 轴基线；位图渲染下
-        # 柱底参差（抗锯齿/误差帽遮挡实测散布可达数十 px）且 plot_bbox
-        # 不可靠——柱底 y 密集簇（含 plot.y2 先验）即基线带，贴带者保留；
-        # 图例色块悬空（远离任何密集底边）→ 排除；stack 链照旧。
+        # 优先使用被候选底边支持的真实 X 轴；plot 边界可包含轴下方留白。
+        # 无可靠轴时才用下半部密集底边簇，顶部图例不得投票劫持基线。
         anchor_tol = max(12.0, 0.06 * plot.height)
-        bottoms_sorted = np.sort([b.bottom_y for b in bars])
+        lower_limit = plot.y1 + 0.45 * plot.height
+        bottoms_sorted = np.sort([b.bottom_y for b in bars if b.bottom_y >= lower_limit])
         band_low, band_high = float(plot.y2) - anchor_tol, float(plot.y2) + 6
-        if len(bottoms_sorted) >= 3:
+        axis_y = ctx.axis_detection.x_axis_y
+        axis_supported = (
+            axis_y is not None and np.isfinite(axis_y)
+            and lower_limit <= axis_y <= plot.y2 + anchor_tol
+            and any(abs(b.bottom_y - axis_y) <= anchor_tol for b in bars)
+        )
+        if axis_supported:
+            band_low, band_high = axis_y - anchor_tol, axis_y + anchor_tol
+        elif len(bottoms_sorted) >= 3:
             best_win, best_cnt = None, 0
             for start in bottoms_sorted:
                 win = bottoms_sorted[(bottoms_sorted >= start)
@@ -166,6 +175,39 @@ class BarChartParser:
                     pending.remove(bar)
                     changed = True
         bars = anchored
+        # A sparse outline/letter/stem component may enclose the already detected
+        # solid body. Independent filled-pixel evidence prevents counting it twice.
+        def enclosed_sparse_component(bar):
+            if fill_support.get(id(bar), 1) >= .6:
+                return False
+            a = bar.bbox
+            for other in bars:
+                if other is bar or fill_support.get(id(other), 0) < .75:
+                    continue
+                b = other.bbox
+                overlap = max(0,min(a[2],b[2])-max(a[0],b[0])) * max(0,min(a[3],b[3])-max(a[1],b[1]))
+                smaller = min((a[2]-a[0])*(a[3]-a[1]), (b[2]-b[0])*(b[3]-b[1]))
+                if smaller > 0 and overlap >= .8*smaller:
+                    return True
+            return False
+        bars = [b for b in bars if not enclosed_sparse_component(b)]
+        outlines = outlined_bar_rectangles(image, plot, ctx.axis_detection.x_axis_y)
+        filled = filled_bar_rectangles(image, plot, ctx.axis_detection.x_axis_y)
+        def same_body(a, b):
+            intersection = max(0, min(a[2], b[2])-max(a[0], b[0])) * max(0, min(a[3], b[3])-max(a[1], b[1]))
+            smaller = min((a[2]-a[0])*(a[3]-a[1]), (b[2]-b[0])*(b[3]-b[1]))
+            return smaller > 0 and intersection >= .5*smaller
+        outlines += [(box,color) for box,color in filled if not any(
+            same_body(box, other) for other,_ in outlines)]
+        if outlines:
+            # A dark connected component can span several touching outlined
+            # bodies. Replace that component with the measured individual bodies.
+            def overlaps_outline(bar):
+                return any(same_body(bar.bbox, box) for box, _color in outlines)
+            bars = [b for b in bars if not overlaps_outline(b)]
+            bars.extend(BarBlock(bbox=box, color_bgr=color, center_x=(box[0]+box[2])/2,
+                                 top_y=box[1], bottom_y=box[3], score=.85,
+                                 reason="闭合柱轮廓") for box, color in outlines)
 
         # x 分组：按柱边缘间距聚类——组内柱边缘相接（grouped），
         # 组间有明显空隙；不依赖 x 刻度是否被 OCR 全部读到
@@ -184,6 +226,11 @@ class BarChartParser:
         tick_pixels = sorted(t.pixel for t in ctx.x_model.ticks)
         for group in groups:
             group_center = float(np.mean([b.center_x for b in group]))
+            category_ticks = [t for t in ctx.x_model.ticks if t.kind in ("category", "month", "month_index")]
+            if category_ticks:
+                nearest = min(category_ticks, key=lambda t: abs(t.pixel-group_center))
+                if abs(nearest.pixel-group_center) <= .5 * np.median([b.bbox[2]-b.bbox[0] for b in group]):
+                    group_center = nearest.pixel
             group.sort(key=lambda b: -b.bottom_y)  # stack 序：屏幕自下而上
             for stack_index, bar in enumerate(group):
                 result.bars.append(BarBlock(
@@ -224,6 +271,8 @@ def bar_values(ctx: ParseContext, bars: list[BarBlock]) -> list[dict]:
             "group_x": ctx.x_model.pixel_to_value(bar.group_x)
             if ctx.x_model.axis_type != "category" else ctx.x_model.pixel_to_value(bar.group_x),
             "group_x_pixel": bar.group_x,
+            "center_x_pixel": bar.center_x,
+            "score": bar.score,
             "top_value": float(top_value),
             "bottom_value": float(bottom_value),
             "height_value": float(top_value - bottom_value),

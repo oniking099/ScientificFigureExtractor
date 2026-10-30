@@ -19,18 +19,24 @@ class _Pt:
 
 class _Series:
     def __init__(self, points, name="s1"):
+        self.series_id = str(id(self))
+        self.axis_group_id = ""
         self.points = points
         self.name = name
 
 
 class _Panel:
     def __init__(self, series):
+        self.panel_id = str(id(self))
         self.series = series
         self.axis_groups = []
 
 
 class _Target:
     def __init__(self, panels):
+        self.target_id = str(id(self))
+        self.kind = "chart"
+        self.confirmed_excluded_series_ids = []
         self.panels = panels
         self.figure_schema = None
         self.chart_type = "line"

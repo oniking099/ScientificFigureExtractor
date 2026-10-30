@@ -10,7 +10,7 @@ from typing import Optional
 
 import numpy as np
 from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsScene, QGraphicsView
 
 
@@ -100,6 +100,12 @@ class ResizableRectItem(QGraphicsRectItem):
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
         self.setPen(QPen(QColor("#e67e22"), 2, Qt.PenStyle.DashLine))
         self.setZValue(25)
+
+    def boundingRect(self):  # noqa: N802
+        # Qt indexes this rectangle before testing shape(). Include both the
+        # painted handles and the existing 8px hit area, including at low zoom.
+        margin = max(8.0, self.pen().widthF() / 2)
+        return self.rect().adjusted(-margin, -margin, margin, margin)
 
     def shape(self):
         """覆盖默认（QGraphicsRectItem 只返回轮廓线）：返回填充矩形使
@@ -192,6 +198,8 @@ class ChartImageView(QGraphicsView):
         self.setDragMode(QGraphicsView.DragMode.NoDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self._rubber_mode = False
+        self._click_mode = False
+        self._click_press = None
         self._zoom = 1.0
         self._panning = False
         self._pan_pos = None
@@ -218,10 +226,12 @@ class ChartImageView(QGraphicsView):
         return item
 
     def add_point_marker(self, x, y, label: str = "", color="#e74c3c",
-                         radius: float = 6.0) -> QGraphicsEllipseItem:
-        item = QGraphicsEllipseItem(x - radius, y - radius, radius * 2, radius * 2)
-        item.setPen(QPen(QColor(color), 2))
-        item.setBrush(QBrush(QColor(0, 0, 0, 0)))
+                         radius: float = 3.0) -> QGraphicsEllipseItem:
+        item = QGraphicsEllipseItem(-radius, -radius, radius * 2, radius * 2)
+        item.setPos(x, y)
+        item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
+        item.setPen(QPen(QColor(color), 1))
+        item.setBrush(QBrush(QColor(color)))
         item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
         item.setZValue(20)
         self._scene.addItem(item)
@@ -241,6 +251,12 @@ class ChartImageView(QGraphicsView):
                 self._scene.removeItem(item)
 
     # ------------------------------------------------------------------ 交互
+
+    def set_click_mode(self, enabled: bool) -> None:
+        """Explicit picking takes precedence over movable overlays; pan remains middle-button."""
+        self._click_mode = enabled
+        self._click_press = None
+        self.setCursor(Qt.CursorShape.CrossCursor if enabled else Qt.CursorShape.ArrowCursor)
 
     def set_rubber_mode(self, enabled: bool) -> None:
         self._rubber_mode = enabled
@@ -296,6 +312,10 @@ class ChartImageView(QGraphicsView):
             self._start_pan(event)
             event.accept()
             return
+        if event.button() == Qt.MouseButton.LeftButton and self._click_mode:
+            self._click_press = event.position().toPoint()
+            event.accept()
+            return
         if (event.button() == Qt.MouseButton.LeftButton
                 and not self._rubber_mode
                 and not self._interactive_item_at(event.position().toPoint())):
@@ -349,6 +369,13 @@ class ChartImageView(QGraphicsView):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and self._click_mode:
+            press, self._click_press = self._click_press, None
+            if press is not None and (event.position().toPoint() - press).manhattanLength() < 4:
+                pos = self.mapToScene(event.position().toPoint())
+                self.clicked.emit(float(pos.x()), float(pos.y()))
+            event.accept()
+            return
         if (event.button() in (Qt.MouseButton.MiddleButton,
                                Qt.MouseButton.LeftButton) and self._panning):
             was_left = event.button() == Qt.MouseButton.LeftButton
@@ -398,33 +425,45 @@ class MovableMarker(QObject, QGraphicsEllipseItem):
     clicked_marker = Signal()
     position_changing = Signal(float, float)   # 拖动全程实时发（十字线跟随用）
 
-    def __init__(self, x: float, y: float, radius: float = 7.0, color: str = "#e74c3c") -> None:
+    def __init__(self, x: float, y: float, radius: float = 3.0, color: str = "#e74c3c") -> None:
         QObject.__init__(self)
-        # 【V4 批次1 A7 二层修复】椭圆画在图元局部 (0,0,2r,2r)，位置用 setPos：
-        # 真实圆心恒等于 pos + (radius, radius)——与 mouseReleaseEvent 的
-        # moved 坐标计算一致。旧写法 rect 画在 (x-r, y-r) 而 pos=(0,0)，
-        # 拖动后 moved 发出 pos+(r,r) 的错位坐标（视觉拖对了、数值全错）。
-        QGraphicsEllipseItem.__init__(self, 0.0, 0.0, radius * 2, radius * 2)
-        self.setPos(x - radius, y - radius)
-        self.setPen(QPen(QColor(color), 2))
-        self.setBrush(QBrush(QColor(0, 0, 0, 0)))
+        # The local origin is the measured image pixel. Only the circle's
+        # screen size ignores zoom; its scene position and emitted values do not.
+        QGraphicsEllipseItem.__init__(self, -radius, -radius, radius * 2, radius * 2)
+        self.setPos(x, y)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
+        self.setPen(QPen(QColor(color), 1))
+        self.setBrush(QBrush(QColor(color)))
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges, True)
         self.setZValue(20)
         self._radius = radius
         self._press_center = None
+        self._press_origin = None
+        self._press_screen = None
 
     def set_selected_look(self, selected: bool) -> None:
-        """选中态视觉：加粗描边 + 半透明填充。"""
+        """选中态加粗描边，始终保持小实心点。"""
         pen = self.pen()
-        pen.setWidthF(4.0 if selected else 2.0)
+        pen.setWidthF(2.0 if selected else 1.0)
         self.setPen(pen)
         color = QColor(self.pen().color())
-        color.setAlpha(90 if selected else 0)
+        color.setAlpha(255)
         self.setBrush(QBrush(color))
+
+    def boundingRect(self) -> QRectF:  # noqa: N802
+        # Keep the grab target usable without covering the image with a large dot.
+        return super().boundingRect().united(QRectF(-7, -7, 14, 14))
+
+    def shape(self) -> QPainterPath:
+        path = super().shape()
+        path.addEllipse(QRectF(-7, -7, 14, 14))
+        return path
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         self._press_center = (event.scenePos().x(), event.scenePos().y())
+        self._press_origin = self.scenePos()
+        self._press_screen = event.screenPos()
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
@@ -432,20 +471,31 @@ class MovableMarker(QObject, QGraphicsEllipseItem):
 
         不用 itemChange：在其回调内增删场景图元是 Qt 未定义行为
         （实测坐标被污染，拖点跳到 -46px）。"""
-        super().mouseMoveEvent(event)
-        if self._press_center is not None:
-            center = self.pos() + QPointF(self._radius, self._radius)
+        if self._press_center is not None and self._press_origin is not None:
+            # Qt's default drag for unscaled items uses screen deltas. A layout
+            # change or scroll during the gesture would shift the measured pixel.
+            center = self._press_origin + event.scenePos() - QPointF(*self._press_center)
+            parent = self.parentItem()
+            self.setPos(parent.mapFromScene(center) if parent else center)
+            event.accept()
+            center = self.scenePos()
             self.position_changing.emit(center.x(), center.y())
+        else:
+            super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         super().mouseReleaseEvent(event)
-        center = self.pos() + QPointF(self._radius, self._radius)
+        center = self.scenePos()
         if self._press_center is not None:
-            moved = ((event.scenePos().x() - self._press_center[0]) ** 2
-                     + (event.scenePos().y() - self._press_center[1]) ** 2) ** 0.5
-            if moved < 4:
-                self.clicked_marker.emit()      # 单击 = 选中（不移动）
-                self._press_center = None
+            delta = event.screenPos() - self._press_screen
+            clicked = delta.x() ** 2 + delta.y() ** 2 < 16
+            origin = self._press_origin
+            self._press_center = self._press_origin = self._press_screen = None
+            if clicked:
+                # A click-sized jitter must not leave a visual move that was
+                # never committed to the measured point.
+                parent = self.parentItem()
+                self.setPos(parent.mapFromScene(origin) if parent else origin)
+                self.clicked_marker.emit()
                 return
-            self._press_center = None
         self.moved.emit(float(center.x()), float(center.y()))

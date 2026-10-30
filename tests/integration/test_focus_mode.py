@@ -61,9 +61,11 @@ def test_focus_edit_updates_value(qapp):
     """聚焦表改 Y 值 → point.y_value 变（编辑链走通）。"""
     page, target, pa, pb = _make_two_panel_page(qapp)
     from app.workbench.models import ReviewState
-    page.table.item(0, 2).setText("100")
-    QApplication.processEvents()
     pt = pa.series[0].points[0]
+    row = next(r for r in range(page.table.rowCount())
+               if page.table.item(r, 0).data(256)[1] == pt.point_id)
+    page.table.item(row, 2).setText("100")
+    QApplication.processEvents()
     assert pt.review_state == ReviewState.MANUAL_CORRECTED
 
 

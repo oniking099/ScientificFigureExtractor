@@ -3,7 +3,7 @@
 覆盖：
 - 框选零弹窗：_on_rubber 直达 target_created，四选弹窗不被调用（兜底函数保留）
 - 后台判型链：worker（同步调用）→ 判型 chart → 假 engine 注入 panel → 注册
-  → V4 后处理（隔离剔除/吸附/排序）生效
+  → V4 后处理（隔离剔除/保留实际坐标/排序）生效
 - 定标页：可拖裁剪框默认=计算值；拖动→确认按钮使能；确认→isolation_bbox
   更新并重跑后处理
 - 取点页：X/Y/误差单元格编辑→反向吸附→重算；非法输入回退；只读列保护；
@@ -83,7 +83,7 @@ def make_panel_with_points():
     panel.axis_groups = [xg, yg]
     series = Series(name="S1", axis_group_id=yg.group_id)
     series.points = [
-        DataPoint(pixel_x=296, pixel_y=300),     # 吸附 → 300
+        DataPoint(pixel_x=296, pixel_y=300),     # 保留实际位置，不吸附刻度
         DataPoint(pixel_x=30, pixel_y=300),      # 隔离剔除
         DataPoint(pixel_x=450, pixel_y=200),
         DataPoint(pixel_x=150, pixel_y=420),
@@ -115,38 +115,39 @@ def test_points_page_edit_snap_and_linkage(qapp, monkeypatch):
     panel = make_panel_with_points()
     page.load_panel(target, panel)
     assert page.table.rowCount() == 4
-    row_of = {p.point_id: r for r in range(page.table.rowCount())
-              for p in [panel.series[0].points[r]]}
+    def row_of(point_id):
+        return next(r for r in range(page.table.rowCount())
+                    if page.table.item(r, 0).data(256)[1] == point_id)
     y_col, x_col = 2, 1
 
     # 编辑 Y：100 → 反向吸附 pixel_y≈100 → 重算
     point0 = panel.series[0].points[0]
-    page.table.item(row_of[point0.point_id], y_col).setText("100")
+    page.table.item(row_of(point0.point_id), y_col).setText("100")
     assert point0.y_value == 100
     assert abs(point0.pixel_y - 100) < 0.5
     assert point0.review_state == ReviewState.MANUAL_CORRECTED
 
     # 非法输入回退：X 列敲字母 → 文本还原
-    x_item = page.table.item(row_of[point0.point_id], x_col)
+    x_item = page.table.item(row_of(point0.point_id), x_col)
     x_item.setText("abc")
     assert x_item.text() == "296"
 
     # 只读列：系列列不可编辑
-    flags = page.table.item(row_of[point0.point_id], 0).flags()
+    flags = page.table.item(row_of(point0.point_id), 0).flags()
     from PySide6.QtCore import Qt
     assert not (flags & Qt.ItemFlag.ItemIsEditable)
-    y_flags = page.table.item(row_of[point0.point_id], y_col).flags()
+    y_flags = page.table.item(row_of(point0.point_id), y_col).flags()
     assert y_flags & Qt.ItemFlag.ItemIsEditable
 
     # 图上点选 → 表格行选中（联动契约）
     page._select_point_row(panel.series[0], panel.series[0].points[2])
-    assert page.table.currentRow() == row_of[panel.series[0].points[2].point_id]
+    assert page.table.currentRow() == row_of(panel.series[0].points[2].point_id)
 
     # 【V4 §5.3】图上拖点 → 数值重算 + 表格行 Excel 式选中（滚动定位）
     page.table.setCurrentCell(-1, -1)               # 清掉上面点选留下的选中
     page._point_moved(panel.series[0], panel.series[0].points[3],
                       430.0, 210.0)
-    assert page.table.currentRow() == row_of[panel.series[0].points[3].point_id]
+    assert page.table.currentRow() == row_of(panel.series[0].points[3].point_id)
     assert panel.series[0].points[3].pixel_x == 430.0
 
     # 建议删除行淡红底 + 状态标签（【批次7】状态列在汇总大表——切过去验）
@@ -154,7 +155,7 @@ def test_points_page_edit_snap_and_linkage(qapp, monkeypatch):
     page._focus_mode = False       # 切汇总视图（全列含状态列）
     page._reload_table()
     nf = int(getattr(page, "_factor_count", 0))
-    status_item = page.table.item(1, 6 + nf)
+    status_item = page.table.item(row_of(panel.series[0].points[1].point_id), 6 + nf)
     assert status_item is not None and "建议删除" in status_item.text()
     page._focus_mode = True        # 切回聚焦（后续测试默认聚焦态）
     page._reload_table()
@@ -176,11 +177,27 @@ def test_points_page_marker_click_connects(qapp):
 
 # ---------------------------------------------------------------- 定标页
 
-def test_axis_page_crop_rect_default_edit_confirm(qapp):
-    engine = FakeEngine()
-    page = AxisPage(engine)
-    target = ExtractionTarget(kind="chart")
+def test_axis_page_crop_rect_default_edit_confirm(qapp, tmp_path):
+    # Confirmation now performs real extraction. A white-image FakeEngine
+    # cannot exercise this contract; retain all original UI assertions using
+    # actual PDF objects and the production engine instead.
+    import pymupdf
+    from app.workbench.engine import WorkbenchEngine
+
     panel = make_panel_with_points()
+    path = tmp_path / "crop_confirmation.pdf"
+    with pymupdf.open() as document:
+        pdf_page = document.new_page(width=1000, height=800)
+        for point in panel.series[0].points:
+            pdf_page.draw_circle((point.pixel_x, point.pixel_y), 3,
+                                 color=(0, 0, 0), fill=(0, 0, 0))
+        document.save(path)
+    engine = WorkbenchEngine()
+    engine.load_document(path)
+    page = AxisPage(engine)
+    target = ExtractionTarget(kind="chart", bbox_pt=(0, 0, 1000, 800), analysis_dpi=72)
+    engine._build_analysis_image(target)
+    old_ids = {p.point_id for s in panel.series for p in s.points}
     page.load_panel(target, panel)
 
     # 默认框 = 计算值（刻度 100..500 ± pad20 → 80..520）
@@ -200,6 +217,13 @@ def test_axis_page_crop_rect_default_edit_confirm(qapp):
     assert panel.isolation_bbox == (pytest.approx(50.0), pytest.approx(50.0),
                                     pytest.approx(650.0), pytest.approx(650.0))
     assert not page.btn_confirm_crop.isEnabled()
+    new_points = [p for s in panel.series for p in s.points]
+    assert len(new_points) == 3
+    assert old_ids.isdisjoint(p.point_id for p in new_points)
+    page.close()
+    page.deleteLater()
+    qapp.processEvents()
+    engine.document.close()
 
 
 def test_axis_page_tick_color_by_source(qapp):
@@ -276,10 +300,10 @@ def test_v4_analysis_worker_registers_and_post_processes(qapp, monkeypatch):
     assert tgt in window.project.targets
     assert any("V4判型" in e for e in tgt.auto_evidence)
     panel = tgt.panels[0]
-    # 后处理生效：污染点剔除、吸附、排序
+    # 后处理生效：污染点剔除、保留真实坐标、排序
     xs = [p.pixel_x for p in panel.series[0].points]
-    assert xs == sorted(xs) and 30 not in xs and 300 in xs
+    assert xs == sorted(xs) and 30 not in xs and 296 in xs
     assert panel.isolation_bbox is not None
     assert any(w["code"] == "POINT_REMOVED_OUTSIDE" for w in panel.warnings)
     snapped = [p for p in panel.series[0].points if p.extra.get("cv_snapped")]
-    assert snapped and snapped[0].pixel_x == 300
+    assert not snapped

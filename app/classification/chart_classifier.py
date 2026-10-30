@@ -31,6 +31,11 @@ class ChartClassifier:
         hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
         h, w = gray.shape
         evidence: list[str] = []
+        from ..charts.bar_structure import outlined_bar_rectangles
+        from ..models.schemas import BBox
+        outlined = outlined_bar_rectangles(image, BBox(0, 0, w, h))
+        if len(outlined) >= 2:
+            return ChartTypeResult(ChartType.BAR, .85, [f"{len(outlined)} 个贴基线的闭合柱轮廓"])
 
         # 饱和色掩码（数据元素多为彩色；文字/轴为黑）。
         # 【M5】分位数门（与 bar_chart_parser 同口径）：固定 S>60 对位图低

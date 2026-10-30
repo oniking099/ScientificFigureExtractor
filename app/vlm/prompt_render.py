@@ -79,8 +79,11 @@ def render_p2b(scope: str = "全图",
 
 
 def render_p5(judge_type: str, objects: list[tuple[int, float, float]],
-              series: list[dict] | None = None) -> tuple[str, str]:
-    """objects: [(ref, 归一化x, 归一化y)]——与图中编号圈一一对应。"""
+              series: list[dict] | None = None,
+              object_metadata: dict | None = None) -> tuple[str, str]:
+    """objects: [(ref, 归一化x, 归一化y)]，定位无遮挡原图中的对象。"""
+    from html import escape
+    metadata = object_metadata or {}
     xml, version = load_prompt("P5-verify判别仲裁.md")
     xml = fill_scalar(xml, "判别类型", judge_type)
     xml = replace_block(xml, "网格", '<网格 形态="无"></网格>')
@@ -93,7 +96,9 @@ def render_p5(judge_type: str, objects: list[tuple[int, float, float]],
         block = None
     xml = replace_block(xml, "系列清单", block)
     lines = "\n".join(
-        f'      <对象 序号="{ref}" x="{x:.3f}" y="{y:.3f}" 系列序号="1" />'
+        f'      <对象 序号="{ref}" x="{x:.3f}" y="{y:.3f}" '
+        f'类型="{escape(str(metadata.get(ref, {}).get("kind", "unknown")), quote=True)}" '
+        f'系列序号="{escape(str(metadata.get(ref, {}).get("series_index", "无")), quote=True)}" />'
         for ref, x, y in objects)
     xml = replace_block(xml, "判别对象清单",
                         f"<判别对象清单>\n{lines}\n    </判别对象清单>")

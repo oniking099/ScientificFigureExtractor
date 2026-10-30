@@ -1,7 +1,9 @@
 """【V4 Phase 2】B 路径提点（P2/P2b）+ VLM 轴刻度救援（P1）。
 
 铁律：VLM 只产候选/初定——提点候选必须经 snap_to_ink 墨点吸附落地
-（零墨=丢弃），刻度初定必须过 单调/等距/R² 校验；数值 100% 由像素×轴
+（零墨=丢弃），刻度初定必须过 单调/真实短线锚定/R² 校验（统一处理契约
+P1 条款：刻度必须归属本轴，真实短线优先、无短线时文字位置为带来源回退，
+参考延长线上无数据墨迹不构成删刻度理由）；数值 100% 由像素×轴
 模型换算（engine.recalc）。人工锁定的对象全程不碰。
 坐标约定：P2/P2b 输入输出为隔离裁剪图的归一化坐标（PanelCrop 换算），
 P1 输入为整幅 analysis 图、axis_pixel 为其像素坐标。
@@ -169,6 +171,14 @@ def propose_for_panel(target, panel: Panel, engine, llm_cfg: dict,
                                           f"{B_PATH_MAX_POINTS}（密集散点 VLM 漏点"
                                           f"严重，方案边界）——不自动补，转人工"})
         return None
+    if chart_hint == 'bar':
+        # The deterministic bar path has already failed. A marker centroid is
+        # not a bar top: preserve the proposal without inventing measurements.
+        panel.warnings.append({'code': 'VLM_BAR_CANDIDATES', 'level': 'WARNING',
+            'message': f'{len(points)} 个柱顶候选缺少可确认柱体边界，请人工取点；候选已保存',
+            'candidates': points, 'response': data,
+            'crop_bbox': [pc.x1, pc.y1, pc.x1 + pc.w, pc.y1 + pc.h]})
+        return f'柱顶候选 {len(points)} 个待人工核对，未生成数值'
     y_group = panel.group("y", "left") or panel.group("y")
     series = panel.series[0] if panel.series else None
     if series is None:
@@ -207,38 +217,118 @@ def propose_for_panel(target, panel: Panel, engine, llm_cfg: dict,
 
 # ================================================================ 轴刻度救援
 
-def _snap_tick_rows_near_axis(image: np.ndarray, panel: Panel,
-                              estimates: list[float]) -> Optional[list[float]]:
-    """核实①（左轴版）：轴左侧短横线刻度行检测 → VLM 估计吸附到真实刻度线。"""
+def _grid_position(panel: Panel, target) -> str:
+    """【A02】从 target.panels 的 bbox 几何推本图网格位置（无网格证据→
+    "单图"）。只注入真实布局；共享关系无正向证据时不臆断（错误告知共享
+    会把邻轴刻度读成本轴），保持"无共享"由模型按图内证据定位。"""
+    me = panel.bbox_analysis
+    if me[2] <= me[0] or me[3] <= me[1]:
+        return "单图"
+    boxes = [p.bbox_analysis for p in (getattr(target, "panels", None) or [])
+             if p is not panel]
+    if not boxes:
+        return "单图"
+    boxes.append(me)
+
+    def _cluster(vals, tol):
+        groups = []
+        for v in sorted(vals):
+            if groups and v - groups[-1][-1] <= tol:
+                groups[-1].append(v)
+            else:
+                groups.append([v])
+        return groups
+
+    tol_y = float(np.median([b[3] - b[1] for b in boxes])) * 0.5
+    tol_x = float(np.median([b[2] - b[0] for b in boxes])) * 0.5
+    rows = _cluster([(b[1] + b[3]) / 2 for b in boxes], tol_y)
+    cols = _cluster([(b[0] + b[2]) / 2 for b in boxes], tol_x)
+    if len(rows) < 2 and len(cols) < 2:
+        return "单图"          # 面板互不对齐成网格 → 不谎报网格布局
+    my_y, my_x = (me[1] + me[3]) / 2, (me[0] + me[2]) / 2
+    r = sum(1 for g in rows if g[-1] < my_y) + 1
+    c = sum(1 for g in cols if g[-1] < my_x) + 1
+    return f"共{len(rows)}行{len(cols)}列，本图在第{r}行第{c}列"
+
+
+def _detect_axis_tick_lines(image: np.ndarray, panel: Panel, role: str,
+                            side: str) -> Optional[list[float]]:
+    """【A02·核实①三侧版】定位本 panel 指定侧的轴线，检测贴轴真实短线
+    刻度，返回沿轴坐标升序的位置列表。
+
+    契约：真实短线优先——找到轴线且 ≥2 根短线才返回；否则 None（=本轴
+    缺短线证据，调用方按文字位置回退，不得因参考线上无墨删除刻度）。
+    side：y 轴 "left"/"right"；x 轴固定底侧。"""
     x1, y1, x2, y2 = panel.bbox_analysis
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    # 找 panel 左缘内最强的竖直线（轴线）：列墨量和峰值
-    best_x, best_sum = None, 0.0
-    for x in range(max(0, int(x1)), min(image.shape[1], int(x1) + 60)):
-        col_sum = float((gray[int(y1):int(y2), x] < 160).sum())
-        if col_sum > best_sum:
-            best_sum, best_x = col_sum, x
-    if best_x is None or best_sum < (y2 - y1) * 0.5:
-        return None
-    rows = []
-    band = gray[:, max(0, best_x - 16):max(0, best_x - 2)]
-    for y in range(max(0, int(y1) - 20), min(image.shape[0], int(y2) + 20)):
-        if band[y].size and (band[y] < 160).mean() >= 0.7:
-            rows.append(float(y))
-    merged = []
-    for y in rows:
-        if merged and y - merged[-1][-1] <= 2:
-            merged[-1].append(y)
+    dark = gray < 160
+    if role == "y":
+        if side == "right":
+            xs = range(max(0, int(x2) - 60), min(image.shape[1], int(x2)))
         else:
-            merged.append([y])
+            xs = range(max(0, int(x1)), min(image.shape[1], int(x1) + 60))
+        best_x, best_sum = None, 0.0
+        for x in xs:
+            col_sum = float(dark[int(y1):int(y2), x].sum())
+            if col_sum > best_sum:
+                best_sum, best_x = col_sum, x
+        if best_x is None or best_sum < (y2 - y1) * 0.5:
+            return None
+        if side == "right":
+            band = dark[:, best_x + 2:best_x + 16]
+        else:
+            band = dark[:, max(0, best_x - 16):max(0, best_x - 2)]
+        marks = []
+        for y in range(max(0, int(y1) - 20), min(image.shape[0], int(y2) + 20)):
+            if band[y].size and band[y].mean() >= 0.7:
+                marks.append(float(y))
+        merge_gap = 2
+    else:       # x 轴：底侧
+        best_y, best_sum = None, 0.0
+        for y in range(max(0, int(y2) - 60), min(image.shape[0], int(y2))):
+            row_sum = float(dark[y, int(x1):int(x2)].sum())
+            if row_sum > best_sum:
+                best_sum, best_y = row_sum, y
+        if best_y is None or best_sum < (x2 - x1) * 0.5:
+            return None
+        band = dark[best_y + 2:best_y + 16, :]
+        marks = []
+        for x in range(max(0, int(x1) - 20), min(image.shape[1], int(x2) + 20)):
+            if band[:, x].size and band[:, x].mean() >= 0.7:
+                marks.append(float(x))
+        merge_gap = 2
+    merged: list[list[float]] = []
+    for m in marks:
+        if merged and m - merged[-1][-1] <= merge_gap:
+            merged[-1].append(m)
+        else:
+            merged.append([m])
     lines = [sum(g) / len(g) for g in merged]
-    if len(lines) < 2:
-        return None
-    snapped = []
-    for est in estimates:
-        near = [l for l in lines if abs(l - est) <= 40]
-        snapped.append(min(near, key=lambda l: abs(l - est)) if near else est)
-    return snapped
+    return lines if len(lines) >= 2 else None
+
+
+def _anchor_ticks_to_lines(parsed: list[tuple[float, float]],
+                           lines: list[float]
+                           ) -> tuple[list[tuple[float, float]], int]:
+    """【A02·核实①锚定】真实短线优先：每根短线收编距它最近的一个估计，
+    估计像素校正为短线位置；容差按相邻短线间距归一化（局部尺度）。
+
+    本轴已有真实刻度线时，容差外/落选（重复争用同一短线）的估计无短线
+    支撑——按防编造刻度/邻图数字混入拒绝（留痕由调用方），不得静默保留。
+    """
+    gaps = [b - a for a, b in zip(lines, lines[1:])]
+    tol = min(40.0, max(5.0, 0.45 * float(np.median(gaps)))) if gaps else 40.0
+    pool = list(parsed)
+    anchored: list[tuple[float, float]] = []
+    for line in lines:
+        near = [(abs(p - line), i) for i, (p, _v) in enumerate(pool)
+                if abs(p - line) <= tol]
+        if not near:
+            continue
+        _, idx = min(near)
+        anchored.append((line, pool[idx][1]))
+        pool.pop(idx)
+    return anchored, len(pool)
 
 
 def _parse_tick_value(text: str):
@@ -288,30 +378,46 @@ def _longest_monotonic_run(parsed: list[tuple[float, float]]
 
 def axis_ticks_rescue(target, panel: Panel, engine, llm_cfg: dict,
                       project_cache: dict) -> Optional[str]:
-    """轴组缺失/刻度不足的轴 → P1 读刻度（整幅图）→ 单调校验（+左轴 CV 吸附）
-    → 建组/补刻度 → 重拟合（R² 门）→ 重取本 panel → 重跑后处理。
+    """轴组缺失/刻度不足的轴 → P1 读刻度（整幅图；右 Y 轴按"右"提问、
+    网格布局如实注入）→ 单调校验 → 真实短线锚定（无支撑拒绝/缺短线按
+    文字位置回退）→ 建组/补刻度 → 重拟合（R² 门）→ 重取本 panel →
+    重跑后处理。
 
     Chaudhary 型"cell 轴建不起来"的对症救援（V4 方案 §4.4）。
-    【批次2 通用扩展】①双轴合并读→最长单调游程；②X 类别轴（品种/处理名，
-    值非数值）→ 类别组（value=序数、text=标签——LLM 只读语义标签不产数值）。
+    【批次2】①双轴合并读→最长单调游程；②X 类别轴（值非数值）→ 类别组
+    （value=序数、text=标签——LLM 只读语义标签不产数值）。
+    【A02·统一契约 P1】③刻度归属本轴（左/右/底三侧提问与锚定）；
+    ④真实短线优先、容差按短线间距归一化，无短线支撑的候选拒绝留痕，
+    本轴缺短线时保留文字位置候选；⑤锚定后终集单调复验（同线双挂剔除）。
     """
     image = engine.get_analysis_image(target)
     if image is None:
         return None
     rescued = []
-    for role in ("x", "y"):
-        group = panel.group("x") if role == "x" else (
-            panel.group("y", "left") or panel.group("y"))
+    grid_pos = _grid_position(panel, target)
+    for role, side, axis_side in (("x", "", "下"), ("y", "left", "左"),
+                                  ("y", "right", "右")):
+        if role == "x":
+            group = panel.group("x")
+        elif side == "right":
+            group = panel.group("y", "right")   # 只救援已有右轴证据的组
+            if group is None:
+                continue
+        else:
+            group = (panel.group("y", "left") or
+                     next((g for g in panel.axis_groups
+                           if g.role == "y" and g.side != "right"), None))
         valid = [t for t in (group.ticks if group else [])
                  if t.value is not None and t.value == t.value
                  and t.pixel is not None]
         if len(valid) >= 2:
             continue
-        xml, version = render_p1("下" if role == "x" else "左", role,
+        xml, version = render_p1(axis_side, role, grid_pos=grid_pos,
                                  img_wh=(image.shape[1], image.shape[0]))
         data = vlm_call("P1-axis-ticks", xml, version, to_png(image), llm_cfg,
                         project_cache=project_cache, thinking="disabled",
-                        meta={"exp": "axis-rescue", "role": role})
+                        meta={"exp": "axis-rescue", "role": role,
+                              "side": side or axis_side})
         raw = (data or {}).get("ticks") if isinstance(data, dict) else None
         if not isinstance(raw, list):
             continue
@@ -377,18 +483,34 @@ def axis_ticks_rescue(target, panel: Panel, engine, llm_cfg: dict,
                 "message": f"VLM 救援 x 类别轴：{len(cat_items)} 个标签"
                            f"（来源 vlm，强制审核，橙色标记）"})
             continue
+        # 【A02·核实①】真实短线锚定（刻度归属本轴）：本轴有真实刻度线时，
+        # 无短线支撑的候选拒绝（防编造刻度/邻图数字混入，100% 留痕）；
+        # 本轴缺短线证据时保留文字位置候选（带来源回退，不因无墨删除）。
+        lines = _detect_axis_tick_lines(image, panel, role, side)
+        if lines is not None:
+            parsed, unanchored = _anchor_ticks_to_lines(parsed, lines)
+            if unanchored:
+                panel.warnings.append({
+                    "code": "VLM_TICKS_UNANCHORED", "level": "WARNING",
+                    "message": f"VLM {role} 轴 {unanchored} 个候选刻度无短线"
+                               f"支撑被拒（本轴已检测到真实刻度线——防编造"
+                               f"刻度/邻图数字混入）"})
+            if len(parsed) < 2:
+                continue
+        else:
+            panel.warnings.append({
+                "code": "VLM_TICKS_TEXT_FALLBACK", "level": "INFO",
+                "message": f"VLM {role} 轴未检测到刻度短线：{len(parsed)} 个"
+                           f"刻度按文字位置候选采用（强制审核）"})
+        parsed.sort(key=lambda t: t[0])
         pixels = [p for p, _ in parsed]
         values = [v for _, v in parsed]
         mono = (all(a < b for a, b in zip(values, values[1:]))
                 or all(a > b for a, b in zip(values, values[1:])))
-        if not mono:
+        if not mono:       # 锚定后终集单调复验（含去重后同值双挂）
             continue
-        if role == "y":       # 左轴 CV 吸附（核实①；x 轴底线检测版归后续）
-            snapped = _snap_tick_rows_near_axis(image, panel, pixels)
-            if snapped:
-                pixels = snapped
         if group is None:
-            group = AxisGroup(role=role, side="" if role == "x" else "left")
+            group = AxisGroup(role=role, side="" if role == "x" else side)
             panel.axis_groups.append(group)
         manual_ticks = [t for t in group.ticks if t.source == "manual"]
         group.ticks = manual_ticks + [
@@ -405,10 +527,11 @@ def axis_ticks_rescue(target, panel: Panel, engine, llm_cfg: dict,
                            f"{TICK_R2_GATE}）——请人工定标"})
             continue
         group.review_state = ReviewState.FORCED_REVIEW
-        rescued.append(f"{role} 轴 {len(group.ticks)} 刻度（R²={r2:.3f}）")
+        axis_label = "y 右轴" if side == "right" else f"{role} 轴"
+        rescued.append(f"{axis_label} {len(group.ticks)} 刻度（R²={r2:.3f}）")
         panel.warnings.append({
             "code": "VLM_AXIS_RESCUED", "level": "INFO",
-            "message": f"VLM 救援 {role} 轴定标：{len(group.ticks)} 个刻度"
+            "message": f"VLM 救援 {axis_label}定标：{len(group.ticks)} 个刻度"
                        f"（来源 vlm，强制审核，橙色标记）"})
     if not rescued:
         return None

@@ -55,7 +55,8 @@ def detect_panel_labels(items: list[OCRItem]) -> list[PanelRegion]:
 
 
 def split_panels_by_whitespace(
-    image: np.ndarray, region: BBox, *, min_gap: int = 12
+    image: np.ndarray, region: BBox, *, min_gap: int = 12,
+    graphic_regions: list[BBox] | None = None,
 ) -> list[BBox]:
     """按整行/整列空白带切割区域（matplotlib 子图间隙）。
 
@@ -89,7 +90,9 @@ def split_panels_by_whitespace(
     col_empty = mask.sum(axis=0)
     # 行谷（水平分割线）：只取中部 20%-80% 的谷，避开边缘留白
     h = y2 - y1
-    h_gaps = [(a, b) for a, b in valleys(row_empty, h) if 0.15 * h < (a + b) / 2 < 0.85 * h]
+    h_gaps = [(a, b) for a, b in valleys(row_empty, h)
+              if 0.15 * h < (a + b) / 2 < 0.85 * h
+              and _graphics_on_both_sides(graphic_regions, region, y1 + (a + b) / 2, "y")]
     if not h_gaps:
         return [region]
     split_ys = [(y1 + a + y1 + b) // 2 for a, b in h_gaps[:1]]  # 最多切一刀（2 行）
@@ -104,7 +107,10 @@ def split_panels_by_whitespace(
     for by1, by2 in bands:
         band_mask = mask[by1 - y1:by2 - y1]
         w = x2 - x1
-        v_gaps = [(a, b) for a, b in valleys(band_mask.sum(axis=0), w) if 0.15 * w < (a + b) / 2 < 0.85 * w]
+        v_gaps = [(a, b) for a, b in valleys(band_mask.sum(axis=0), w)
+                  if 0.15 * w < (a + b) / 2 < 0.85 * w
+                  and _graphics_on_both_sides(graphic_regions, BBox(x1, by1, x2, by2),
+                                             x1 + (a + b) / 2, "x")]
         split_xs = [(x1 + a + x1 + b) // 2 for a, b in v_gaps[:1]]
         left = x1
         for sx in split_xs:
@@ -112,6 +118,26 @@ def split_panels_by_whitespace(
             left = sx
         regions.append(BBox(left, by1, x2, by2))
     return regions
+
+
+def _graphics_on_both_sides(graphics, region, cut, axis):
+    """Native PDF graphics can disprove a whitespace-only panel proposal.
+
+    Axis labels and captions are text, so they cannot supply plot evidence.
+    Embedded images count as graphics; unavailable native evidence leaves the
+    raster path unchanged. Zero-width/height drawing bounds include axis lines.
+    """
+    if graphics is None:
+        return True
+    if axis == "y":
+        sides = (BBox(region.x1, region.y1, region.x2, cut),
+                 BBox(region.x1, cut, region.x2, region.y2))
+    else:
+        sides = (BBox(region.x1, region.y1, cut, region.y2),
+                 BBox(cut, region.y1, region.x2, region.y2))
+    return all(any(g.x2 >= side.x1 and g.x1 <= side.x2
+                   and g.y2 >= side.y1 and g.y1 <= side.y2
+                   for g in graphics) for side in sides)
 
 
 class MultipanelParser:
@@ -135,7 +161,8 @@ class MultipanelParser:
 
 
 def split_panels_by_all_valleys(image: np.ndarray, region: BBox, *, min_gap: int = 14,
-                                max_regions: int = 6) -> list[BBox]:
+                                max_regions: int = 6,
+                                graphic_regions: list[BBox] | None = None) -> list[BBox]:
     """激进模式：切中部全部整行空白谷（支持 3+ 纵向堆叠子图），行内再切列谷。
 
     仅在"整行空白"处切（谷贯穿整个区域），避免图内留白误切。
@@ -169,6 +196,8 @@ def split_panels_by_all_valleys(image: np.ndarray, region: BBox, *, min_gap: int
 
     h, w = y2 - y1, x2 - x1
     row_ys = valleys(mask.sum(axis=1), h, int(0.12 * h), int(0.88 * h))
+    row_ys = [gy for gy in row_ys
+              if _graphics_on_both_sides(graphic_regions, region, y1 + gy, "y")]
     bands = []
     top = 0
     for gy in row_ys:
@@ -178,6 +207,9 @@ def split_panels_by_all_valleys(image: np.ndarray, region: BBox, *, min_gap: int
     regions = []
     for by1, by2 in bands:
         col_xs = valleys(mask[by1:by2].sum(axis=0), w, int(0.15 * w), int(0.85 * w))
+        col_xs = [gx for gx in col_xs
+                  if _graphics_on_both_sides(graphic_regions,
+                      BBox(x1, y1 + by1, x2, y1 + by2), x1 + gx, "x")]
         left = 0
         for gx in col_xs:
             regions.append(BBox(x1 + left, y1 + by1, x1 + gx, y1 + by2))

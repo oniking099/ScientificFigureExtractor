@@ -18,12 +18,32 @@ schema 随工程持久化（ExtractionTarget.figure_schema），重开不丢。
 from __future__ import annotations
 
 import re
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Optional
 
 from ..core.logger import get_logger
 
 logger = get_logger("workbench.schema")
+
+
+def rotated_title_consensus(readings):
+    """Accept a title name agreed by independent OCR scales; units need full agreement."""
+    from .metric_units import metric_id, parse_unit
+    parsed = []
+    for text in readings:
+        match = re.fullmatch(r"\s*([^()]{1,40}?)\s*\(([^()]*)\)?\s*", text)
+        if not match:
+            continue
+        name, unit = match[1].strip(), match[2].strip()
+        if name and any(ch.isalpha() for ch in name):
+            parsed.append((name, unit, parse_unit(unit)))
+    if len(parsed) < 2 or len({metric_id(p[0]) for p in parsed}) != 1:
+        return None
+    valid = all(p[2] is not None for p in parsed)
+    same = valid and len({(p[2].signature, p[2].factor, p[2].offset) for p in parsed}) == 1
+    return {"name":parsed[0][0], "unit":parsed[-1][1] if same else "",
+            "uncertain_unit":not same, "readings":list(readings)}
 
 _RE_N = re.compile(r"[（(]?\s*n\s*=\s*([0-9]+(?:\s*[-–~]\s*[0-9]+)?)\s*[)）]?")
 _RE_SIGNIF = re.compile(r"(\*{1,4})\s*P?\s*[<=]\s*(0\.\d+)", re.IGNORECASE)
@@ -48,6 +68,8 @@ class FigureSchema:
     stats_rows: list[str] = field(default_factory=list)
     # 来源标注（field → llm | rule | caption | highlight）——GUI 徽标/可撤销依据
     sources: dict = field(default_factory=dict)
+    # Confirmed local metadata: panel_id -> fields / series -> series_id -> fields.
+    scoped_metadata: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -56,6 +78,7 @@ class FigureSchema:
             "x_var": self.x_var, "replication": self.replication,
             "error_notation": self.error_notation, "stats_rows": self.stats_rows,
             "sources": self.sources,
+            **({"scoped_metadata": deepcopy(self.scoped_metadata)} if self.scoped_metadata else {}),
         }
 
     @classmethod
@@ -68,6 +91,7 @@ class FigureSchema:
             error_notation=data.get("error_notation", {}),
             stats_rows=data.get("stats_rows", []),
             sources=data.get("sources", {}),
+            scoped_metadata=deepcopy(data.get("scoped_metadata") or {}),
         )
 
     def a1_title(self) -> str:
@@ -123,11 +147,15 @@ def build_rule_schema(target) -> FigureSchema:
         label = sorted(x_labels)[0]
         schema.x_var = {"name": label, "unit": ""}
         schema.sources["x_var"] = "rule"
-    y_groups = [g for p in panels for g in p.axis_groups
-                if g.role == "y" and (g.label or g.unit)]
-    for g in y_groups:
-        schema.metrics.append({"name": g.label, "unit": g.unit,
-                               "axis": f"Y({'right' if g.side == 'right' else 'left'})"})
+    from .metric_units import split_metric_label
+    for panel in panels:
+        for g in panel.axis_groups:
+            if g.role != "y" or not (g.label or g.unit):
+                continue
+            name, inline_unit = split_metric_label(g.label)
+            schema.metrics.append({"name": name, "unit": g.unit or inline_unit,
+                                   "axis": f"Y({'right' if g.side == 'right' else 'left'})",
+                                   "panel_id": panel.panel_id, "axis_group_id": g.group_id})
     if schema.metrics:
         schema.sources["metrics"] = "rule"
     caption = getattr(target, "caption", "")
@@ -164,6 +192,7 @@ def build_rule_schema(target) -> FigureSchema:
                                if getattr(p, "title", "")}},
             ]
             schema.sources["experiment_factors"] = "rule"
+    preserve_confirmed_schema(target, schema)
     return schema
 
 
@@ -175,10 +204,13 @@ def apply_llm_schema(schema: FigureSchema, llm_result: dict) -> FigureSchema:
         schema.a1_semantic = str(llm_result["a1_semantic"]).strip()
         schema.sources["a1_semantic"] = "llm"
     if isinstance(llm_result.get("experiment_factors"), list) and llm_result["experiment_factors"]:
-        schema.experiment_factors = [
+        confirmed = [f for f in schema.experiment_factors if has_bound_factor(f)]
+        confirmed_names = {f.get("name") for f in confirmed}
+        schema.experiment_factors = confirmed + [
             {"name": str(f.get("name", "")), "levels": [str(v) for v in f.get("levels", [])],
              "source": str(f.get("source", ""))}
             for f in llm_result["experiment_factors"] if isinstance(f, dict) and f.get("name")
+            and f.get("name") not in confirmed_names
         ]
         schema.sources["experiment_factors"] = "llm"
     if isinstance(llm_result.get("metrics"), list) and not schema.metrics:
@@ -188,6 +220,24 @@ def apply_llm_schema(schema: FigureSchema, llm_result: dict) -> FigureSchema:
             for m in llm_result["metrics"] if isinstance(m, dict) and m.get("name")
         ]
         schema.sources["metrics"] = "llm"
+    elif isinstance(llm_result.get("metrics"), list):
+        # 规则已识别名字也必须允许补缺失单位；仅唯一同名/同轴/同子图证据。
+        # 不覆盖原图或人工填写的非空单位。
+        from .metric_units import metric_id
+        def axis_side(value):
+            return str(value or "").strip().casefold().removeprefix("y(").removesuffix(")")
+        for metric in schema.metrics:
+            if metric.get("unit"):
+                continue
+            candidates = [m for m in llm_result["metrics"] if isinstance(m, dict)
+                          and metric_id(m.get("name", "")) == metric_id(metric.get("name", ""))
+                          and (not m.get("axis") or not metric.get("axis") or axis_side(m["axis"]) == axis_side(metric["axis"]))
+                          and (not m.get("panel_id") or m["panel_id"] == metric.get("panel_id"))
+                          and m.get("unit")]
+            units = {str(m["unit"]) for m in candidates}
+            if len(units) == 1:
+                metric["unit"] = units.pop()
+                schema.sources["metric_units"] = "llm"
     if isinstance(llm_result.get("x_var"), dict) and not schema.x_var:
         schema.x_var = {"name": str(llm_result["x_var"].get("name", "?")),
                         "unit": str(llm_result["x_var"].get("unit", ""))}
@@ -202,6 +252,43 @@ def apply_llm_schema(schema: FigureSchema, llm_result: dict) -> FigureSchema:
         schema.stats_rows = [str(r) for r in llm_result["stats_rows"]]
         schema.sources["stats_rows"] = "llm"
     return schema
+
+
+def has_bound_factor(factor: dict) -> bool:
+    return "panel_id_map" in factor or "series_id_map" in factor
+
+
+def bound_factor_value(factor: dict, panel_id: str, series_id: str = "") -> tuple[bool, str]:
+    """Explicit ID binding wins; new local factors never fall back to name matching."""
+    series_map = factor.get("series_id_map", {}).get(panel_id, {})
+    if series_id and series_id in series_map:
+        return True, series_map[series_id]
+    panel_map = factor.get("panel_id_map", {})
+    if panel_id in panel_map:
+        return True, panel_map[panel_id]
+    return factor.get("value_source") == "semantic_capture", ""
+
+
+def scoped_metadata_value(target, panel_id: str, series_id: str, field: str, default="") -> str:
+    schema = getattr(target, "figure_schema", None)
+    local = schema.scoped_metadata.get(panel_id, {}) if schema else {}
+    return local.get("series", {}).get(series_id, {}).get(field, local.get(field, default))
+
+
+def preserve_confirmed_schema(target, schema: FigureSchema) -> None:
+    """Carry confirmed metadata through background rule rebuilding, without replaying points."""
+    previous = getattr(target, "figure_schema", None)
+    if previous is None or not previous.sources.get("semantic_capture"):
+        return
+    records = previous.sources["semantic_capture"]
+    fields = {r.get("field") for r in records.values()}
+    if "a1_semantic" in fields:
+        schema.a1_semantic = previous.a1_semantic
+    confirmed = [deepcopy(f) for f in previous.experiment_factors if has_bound_factor(f)]
+    names = {f.get("name") for f in confirmed}
+    schema.experiment_factors = confirmed + [f for f in schema.experiment_factors if f.get("name") not in names]
+    schema.scoped_metadata = deepcopy(previous.scoped_metadata)
+    schema.sources["semantic_capture"] = deepcopy(records)
 
 
 def schema_prompt_inputs(target, highlights: list[dict]) -> dict:

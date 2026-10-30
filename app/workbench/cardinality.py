@@ -1,11 +1,12 @@
-"""【V4 Phase 1】数量校验（延长线尺）：重复取 / 漏点候选。纯诊断，不动数据。
+"""数量校验：参考区间占用情况。纯诊断，不修改点或审核标记。
 
 用户实测三类数量问题的对策（V4 方案 §4.3）：
-- 多取（重复）：等间隔图同一延长线上同系列 ≥2 点 → 建议删除候选（只标不删）
+- 同一X参考区间同系列 ≥2 点：仅报告数量；可能是真实散点、分组或重叠对象，
+  不能据此判重复或建议删除，必须由对象几何证据进一步核验。
 - 少取（漏点）：系列在"两端被占的内部延长线槽位"无点 → 疑似漏点（B 路径
   补点归 Phase 2）；两端缺 / 隔一漏一单独标注（用户指出的三类难处理形态）
 - 乱序：由 crop_isolation.sort_series_points_by_x 根治（不在此模块）
-非等间隔图（散点连续 X）不适用延长线尺 → 返回空（VLM 计数归 Phase 2）。
+刻度非等间隔时不报告槽位；等间隔刻度也不能证明数据本身按刻度采样。
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ def _slots_with_points(panel: Panel) -> Optional[dict[float, dict[str, list]]]:
 
 
 def find_duplicate_points(panel: Panel) -> list[dict]:
-    """同一延长线槽位上同系列 ≥2 自动点 → 重复取候选（建议删除，只标不删）。"""
+    """兼容旧函数名：返回同槽位多自动点的计数，不判定重复、不写删除建议。"""
     table = _slots_with_points(panel)
     if table is None:
         return []
@@ -46,9 +47,6 @@ def find_duplicate_points(panel: Panel) -> list[dict]:
         for series_id, points in per_series.items():
             auto_pts = [p for p in points if not manual_locked(p)]
             if len(auto_pts) >= 2:
-                for p in auto_pts:
-                    p.extra["suggest_delete"] = True
-                    p.extra.setdefault("suggest_reason", "同一刻度位重复取点")
                 dups.append({"slot_x": lx, "series_id": series_id,
                              "count": len(auto_pts)})
     return dups
@@ -99,10 +97,9 @@ def cardinality_warnings(panel: Panel) -> list[dict]:
     dups = find_duplicate_points(panel)
     if dups:
         warnings.append({
-            "code": "POINT_DUPLICATE_SUSPECT", "level": "WARNING",
-            "message": f"疑似重复取点 {len(dups)} 处（同一刻度位同系列多点，"
-                       f"已标'建议删除'——双模型确认后自动删，Phase 3 前"
-                       f"不会真删）"})
+            "code": "POINT_SLOT_MULTIPLE", "level": "INFO", "count": len(dups),
+            "message": f"{len(dups)} 处X参考区间包含同系列多个点；X位置相近不代表"
+                       f"重复，已保留全部对象，需按图中实际对象核对"})
     interior, edges = find_missing_slots(panel)
     if interior:
         by_series: dict[str, int] = {}

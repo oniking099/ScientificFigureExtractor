@@ -152,7 +152,9 @@ def fit_axis(points: list[ControlPoint], role: str = "y") -> tuple[Optional[obje
     model.ticks = [
         __import__("app.axes.axis_model", fromlist=["Tick"]).Tick(
             raw_text=p.label, text=p.label, pixel=p.pixel, value=p.value,
-            kind="category" if best.model_name == "category" else "numeric",
+            kind=("category" if best.model_name == "category" else
+                  "pow10" if best.model_name == "log10" and p.model_hint == "log10"
+                  else "numeric"),
             confidence=1.0 if p.source >= SourceTier.USER_CONFIRMED else 0.8)
         for p in sorted(points, key=lambda q: q.pixel)
     ]

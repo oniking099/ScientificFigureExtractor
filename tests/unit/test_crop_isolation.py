@@ -2,7 +2,7 @@
 
 覆盖 Phase 1 验收门：
 - 门③ 双向换算 round-trip 误差 <0.1px
-- 门④ 折线多/少/乱序 fixture 全检出（重复→建议删除、漏点→疑似、乱序→排序）
+- 门④ 参考区间多/少/乱序 fixture（多点→数量提示、漏点→疑似、乱序→排序）
 - 隔离：框外污染点剔除（含贴边保留/人工锁定不剔除）
 - 吸附：等间隔锁 x、容差外不动、人工不碰、幂等
 - 序列化：sub_origin/sub_scale、isolation_bbox 往返兼容（旧工程缺键可载入）
@@ -135,7 +135,7 @@ def test_gridline_positions_sorted():
 
 
 # ---------------------------------------------------------------- 数量校验（门④）
-def test_duplicate_detection_marks_suggest_delete():
+def test_multiple_points_in_slot_are_diagnostic_only():
     panel = _panel()
     panel.series[0].points = [
         _pt(300, 400), _pt(302, 410),      # 同槽位两点（dx=2 < 0.35*200）
@@ -144,9 +144,10 @@ def test_duplicate_detection_marks_suggest_delete():
     dups = find_duplicate_points(panel)
     assert len(dups) == 1 and dups[0]["count"] == 2
     flagged = [p for p in panel.series[0].points if p.extra.get("suggest_delete")]
-    assert len(flagged) == 2
+    assert not flagged
     codes = [w["code"] for w in cardinality_warnings(panel)]
-    assert "POINT_DUPLICATE_SUSPECT" in codes
+    assert "POINT_SLOT_MULTIPLE" in codes
+    assert "POINT_DUPLICATE_SUSPECT" not in codes
 
 
 def test_missing_interior_and_edge_and_alternating():
@@ -202,7 +203,7 @@ class _FakeEngine:
 def test_post_process_panel_stats_and_idempotent():
     panel = _panel()
     panel.series[0].points = [
-        _pt(296, 400),                       # 吸附 → 300
+        _pt(296, 400),                       # 保留真实位置，参考线不移动点
         _pt(30, 400),                        # 隔离剔除
         _pt(700, 400), _pt(100, 400),        # 乱序 → 排序
         _pt(500, 400, source="manual",
@@ -210,11 +211,11 @@ def test_post_process_panel_stats_and_idempotent():
     ]
     stats = post_process_panel(panel, engine=_FakeEngine())
     assert stats["removed"] == 1
-    assert stats["snapped"] == 1
+    assert stats["snapped"] == 0
     pts = panel.series[0].points
     assert len(pts) == 4
-    assert [p.pixel_x for p in pts] == [100, 300, 500, 700]
-    assert pts[1].extra.get("cv_snapped") is True
+    assert [p.pixel_x for p in pts] == [100, 296, 500, 700]
+    assert not pts[1].extra.get("cv_snapped")
     assert any(w["code"] == "POINT_REMOVED_OUTSIDE" for w in panel.warnings)
     # 幂等：重复执行不再剔除/位移
     stats2 = post_process_panel(panel, engine=_FakeEngine())

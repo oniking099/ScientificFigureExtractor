@@ -1,6 +1,6 @@
 """校核工作台主窗口（P5 组装，第四十一节）。
 
-顶部：10 步流程条 + 模式状态（纯算法 / LLM 增强）
+顶部：选图、定标、取点 + 智能辅助状态
 左侧：目标列表（MANUAL/AUTO 区分）+「查看原文」
 中央：阶段堆叠页（原文/目标确认/XY定标/取点核验/确认导出）
 底部：Problem Center
@@ -9,11 +9,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+from copy import deepcopy
 from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QApplication, QComboBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
     QMainWindow, QMessageBox, QPushButton, QSplitter, QStackedWidget, QStatusBar,
     QVBoxLayout, QWidget,
 )
@@ -28,16 +29,16 @@ from app.gui.widgets.problem_center import ProblemCenter, collect_problems
 from app.io.document import Document
 from app.workbench.engine import WorkbenchEngine
 from app.workbench.llm_audit import LLMAudit
-from app.workbench.models import (ExtractionTarget, SelectionMethod,
+from app.workbench.history import (checkpoint, start_history, tracked_action, transaction, safe_model_config, prepare_candidate, commit_candidate, project_for)
+from app.workbench.models import (ExtractionTarget, SelectionMethod, ReviewState,
                                   WorkbenchProject)
-from app.workbench.project_store import (default_project_path, load_project,
-                                         save_project, verify_document)
+from app.workbench.project_store import (load_project, materialize_project_source,
+                                         save_project_pair, save_project)
 
 logger = get_logger("gui.workbench")
 
 WORKBENCH_STEPS = [
-    "① 原文", "② 选择目标", "③ 图表结构", "④ XY 定标",
-    "⑤ Series", "⑥ 自动取点", "⑦ 核验", "⑧ 修正", "⑨ 确认", "⑩ 导出",
+    "① 选图", "② 定标", "③ 取点",
 ]
 
 
@@ -46,7 +47,7 @@ class WorkbenchFlowBar(FlowGuideBar):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        # FlowGuideBar 是 4 步实现；这里换成 10 步展示
+        # 三阶段展示，复用原有阶段路由。
         from PySide6.QtWidgets import QHBoxLayout
 
         layout = self.layout()
@@ -60,7 +61,7 @@ class WorkbenchFlowBar(FlowGuideBar):
             label = QLabel(text)
             # 可点击跳转（问题1：选到哪个就回到对应阶段）
             label.setCursor(Qt.CursorShape.PointingHandCursor)
-            label.mousePressEvent = (lambda _e, step=index + 1: self.step_clicked.emit(step))
+            label.mousePressEvent = (lambda _e, step=(1, 4, 6)[index]: self.step_clicked.emit(step))
             self._labels.append(label)
             layout.addWidget(label)
             if index < len(WORKBENCH_STEPS) - 1:
@@ -68,12 +69,15 @@ class WorkbenchFlowBar(FlowGuideBar):
                 arrow.setStyleSheet("color: #8a8a8a;")
                 layout.addWidget(arrow)
         layout.addStretch(1)
-        self.mode_label = QLabel("纯算法模式")
+        self.mode_label = QLabel("智能辅助：读取中")
         self.mode_label.setStyleSheet("color: #0a7d32; font-weight: bold;")
         layout.addWidget(self.mode_label)
         self.set_step(1)
 
     def set_step(self, step: int) -> None:
+        if len(self._labels) != len(WORKBENCH_STEPS):
+            return super().set_step(step)  # 基类构造期间仍持有原四步控件。
+        step = 1 if step <= 2 else (2 if step <= 5 else 3)
         for index, label in enumerate(self._labels):
             order = index + 1
             if order < step:
@@ -88,8 +92,25 @@ class WorkbenchFlowBar(FlowGuideBar):
                 label.setText(WORKBENCH_STEPS[index])
                 label.setStyleSheet("color: #8a8a8a;")
 
-    def set_mode(self, llm_enabled: bool, audit: LLMAudit) -> None:
-        self.mode_label.setText(audit.status_text(llm_enabled))
+    def set_mode(self, llm_enabled: bool, audit: LLMAudit, config=None) -> None:
+        from app.semantics.llm_providers import get_provider
+        needs_key = get_provider(config.get("llm.provider", "custom")).needs_key if config else True
+        required = ("base_url", "model", "api_key") if needs_key else ("base_url", "model")
+        if not llm_enabled:
+            text = "智能辅助：关"
+            detail = "LLM / VLM 已关闭，当前使用算法。"
+        elif config is not None and not all(config.get(f"llm.{k}", "")
+                                           for k in required):
+            text = "智能辅助：待配置"
+            detail = "LLM / VLM 已开启，配置不完整。更多 → 智能辅助设置。"
+        else:
+            text = "智能辅助：开"
+            detail = "LLM / VLM 配置已就绪。"
+            if config is not None and not config.get("v4.enhance", True):
+                text = "智能辅助：自动复核关"
+                detail += "自动视觉增强已关闭。"
+        self.mode_label.setText(text)
+        self.mode_label.setToolTip(detail + "\n开启表示允许任务使用模型，不代表已成功调用。\n" + audit.status_text(llm_enabled))
         self.mode_label.setStyleSheet(
             "color: #0a5fb8; font-weight: bold;" if llm_enabled
             else "color: #0a7d32; font-weight: bold;")
@@ -125,25 +146,44 @@ class WorkbenchWindow(QMainWindow):
             dict(self._ctx.config.get("llm") or {})
             if (self._ctx.config.get("llm.enabled", False)) else None)
         self.project = WorkbenchProject(mode="SEMI_AUTO")
+        self._project_file_path: Optional[Path] = None
         self._audit = LLMAudit()
         self._active_target: Optional[ExtractionTarget] = None
         self._active_panel_index = 0
+        # 由 GUI 线程统一调度：先语义重分析，再自动 VLM；手动 VLM 使旧语义失效。
+        self._bg_semantics_running: set[int] = set()
+        self._vlm_jobs: dict[int, int] = {}
+        self._vlm_epochs: dict[int, int] = {}
+        self._pending_vlm_enhance: dict[int, tuple] = {}
         from app import APP_BUILD_DATE, APP_VERSION
 
         self.setWindowTitle(
             f"科研论文图表数据提取与人工校核工作台（{APP_VERSION} · {APP_BUILD_DATE}）")
         self.resize(1500, 950)
         self._build_ui()
+        from app.gui.semantic_capture_controller import SemanticCaptureController
+        self.semantic_capture = SemanticCaptureController(self)
+        self.btn_semantic_capture.clicked.connect(self.semantic_capture.open)
+        self.axis_page._history_project_provider = lambda: self.project
+        self.points_page._history_project_provider = lambda: self.project
+        self._refresh_ai_status()
         if document_path:
             self.open_document(Path(document_path))
+
+    def _refresh_ai_status(self) -> None:
+        self.flow.set_mode(bool(self._ctx.config.get("llm.enabled", True)),
+                           self._audit, self._ctx.config)
 
     def _build_ui(self) -> None:
         central = QWidget()
         root = QVBoxLayout(central)
 
         top = QHBoxLayout()
-        self.btn_open = QPushButton("打开 PDF / Word…")
-        self.btn_save = QPushButton("保存工程")
+        self.btn_open = QPushButton("打开…")
+        self.btn_open.setToolTip("打开 PDF 或 Word 文献；恢复工程在“更多”菜单")
+        self.btn_save = QPushButton("保存")
+        self.btn_save.setToolTip("同时保存工程（自动/人工结果与操作记录）和 Excel")
+        self.btn_save_as = QPushButton("另存为…")
         self.btn_resume = QPushButton("恢复工程…")
         self.btn_llm = QPushButton("LLM 设置…")
         # 【批次1d 用户拍板③】定标/取点环节"提取目标+文献参考"默认收起、
@@ -155,9 +195,42 @@ class WorkbenchWindow(QMainWindow):
             "定标/取点阶段默认收起（工作图和数据表更宽）；需要对照文献时点此展开。")
         top.addWidget(self.btn_open)
         top.addWidget(self.btn_save)
-        top.addWidget(self.btn_resume)
-        top.addWidget(self.btn_llm)
-        top.addWidget(self.btn_toggle_refs)
+        self.btn_semantic_capture = QPushButton("框选补充信息")
+        self.btn_semantic_capture.setToolTip(
+            "回到原文选页框选，确认后返回；大模型自动补充图名、图例、单位及说明。")
+        from PySide6.QtWidgets import QMenu, QToolButton
+        self.btn_manual_current = QToolButton()
+        self.btn_manual_current.setText("人工处理当前图")
+        self.btn_manual_current.setToolTip("保留现有自动结果，改为人工处理；下拉菜单可从原框选重新人工取点")
+        self.btn_manual_current.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        manual_menu = QMenu(self.btn_manual_current)
+        manual_menu.addAction("从原框选重新人工取点（原结果保存在工程历史）", self._restart_manual_target)
+        self.btn_manual_current.setMenu(manual_menu)
+        self.btn_manual_current.clicked.connect(self._take_over_target)
+        self.btn_more = QToolButton()
+        self.btn_more.setText("更多")
+        self.btn_more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        more = QMenu(self.btn_more)
+        self._more_button_actions = []
+        for title, button in (("另存为…", self.btn_save_as), ("恢复工程…", self.btn_resume),
+                ("智能辅助设置…", self.btn_llm), ("参考栏", self.btn_toggle_refs),
+                ("框选补充信息", self.btn_semantic_capture), ("人工接管当前图", self.btn_manual_current)):
+            button.setParent(self)
+            button.hide()
+            action = more.addAction(title, button.click)
+            if button.isCheckable():
+                action.setCheckable(True)
+            self._more_button_actions.append((action, button))
+        more.addActions(manual_menu.actions())
+        more.addAction("导出审阅…", self._export_dialog)
+        def sync_more():
+            for action, button in self._more_button_actions:
+                action.setEnabled(button.isEnabled())
+                if action.isCheckable():
+                    action.setChecked(button.isChecked())
+        more.aboutToShow.connect(sync_more)
+        self.btn_more.setMenu(more)
+        top.addWidget(self.btn_more)
         top.addStretch(1)
         root.addLayout(top)
 
@@ -174,11 +247,11 @@ class WorkbenchWindow(QMainWindow):
         # 【批次1b 布局重排】目标列表定标/取点时只用于切换——压到最窄
         self.target_list.setMaximumWidth(170)
         left_layout.addWidget(self.target_list)
-        self.btn_back_doc = QPushButton("← 查看原文（回到第①②步）")
+        self.btn_back_doc = QPushButton("原文")
         left_layout.addWidget(self.btn_back_doc)
         self.btn_del_target = QPushButton("删除所选目标")
         left_layout.addWidget(self.btn_del_target)
-        self.btn_legend = QPushButton("补充图例框选（重命名系列）")
+        self.btn_legend = QPushButton("补充图例")
         self.btn_legend.setToolTip(
             "图例不在图内时：点此回到原文，框选图例区域——系列将按图例文字+颜色重命名")
         left_layout.addWidget(self.btn_legend)
@@ -224,11 +297,12 @@ class WorkbenchWindow(QMainWindow):
 
         self.setCentralWidget(central)
         self.setStatusBar(QStatusBar())
-        self.statusBar().showMessage("第①步：打开文档（PDF / Word），在原文中框选或自动发现图表")
+        self.statusBar().showMessage("打开文献后框选图表，选择自动或人工取点")
 
         # 事件
         self.btn_open.clicked.connect(self._open_document_dialog)
         self.btn_save.clicked.connect(self._save_project)
+        self.btn_save_as.clicked.connect(self._save_project_as)
         self.btn_resume.clicked.connect(self._resume_project)
         self.btn_llm.clicked.connect(self._llm_settings)
         self.btn_back_doc.clicked.connect(self._back_to_document)
@@ -271,6 +345,8 @@ class WorkbenchWindow(QMainWindow):
             if panel is None:
                 self.statusBar().showMessage("目标未分析出 Panel——请重新框选更精确区域", 5000)
                 return
+            if not self._manual_panel_ready(panel):
+                return
             self._switch_stage("points")
             self.flow.set_step(6)
             self.points_page.load_panel(self._active_target, panel)
@@ -280,7 +356,7 @@ class WorkbenchWindow(QMainWindow):
 
     # ------------------------------------------------------------------ 文档
 
-    def open_document(self, path: Path) -> None:
+    def open_document(self, path: Path) -> bool:
         """打开文档（含进度提示——大 PDF 渲染需数秒）。"""
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication
@@ -289,20 +365,37 @@ class WorkbenchWindow(QMainWindow):
         self.statusBar().showMessage(f"⏳ 正在加载 {path.name}…", 30000)
         QApplication.processEvents()       # 立即刷新状态栏
         try:
-            self._document = self._engine.load_document(path)
+            import hashlib
+            payload = Path(path).read_bytes()
+            imported = WorkbenchProject(
+                document_path=str(path), document_hash=hashlib.sha256(payload).hexdigest(),
+                source_document_name=Path(path).name, source_document_bytes=payload)
+            cache = self._ctx.config.resolve_path(
+                self._ctx.config.get("tasks.work_root", "tasks")) / ".project_resources"
+            internal = materialize_project_source(imported, cache)
+            previous = self._document
+            self._document = self._engine.load_document(internal)
+            if previous is not None:
+                previous.close()
         except Exception as exc:
             QApplication.restoreOverrideCursor()
             QMessageBox.critical(self, "文档打开失败", str(exc))
-            return
+            return False
         QApplication.restoreOverrideCursor()
-        self.project.document_path = str(path)
-        self.project.document_hash = self._document.file_hash
-        self.project.targets = []
+        self.project = imported
+        self._audit = LLMAudit()
+        start_history(self.project, "new_document")
+        self._project_file_path = None
+        self._active_target = None
+        self._active_panel_index = 0
+        self._refresh_target_list()
+        self._refresh_problems()
         self.doc_page.load_document(self._document)
         self._switch_stage("document")
         self.flow.set_step(1)
         self.statusBar().showMessage(
             f"已打开 {path.name}（{self._document.page_count} 页）——第②步：框选目标或点「自动发现本页图表」")
+        return True
 
     def _open_document_dialog(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -319,136 +412,264 @@ class WorkbenchWindow(QMainWindow):
 
     # ------------------------------------------------------------------ 目标
 
-    def _build_semantic_injections(self):
-        """【M7】按当前 LLM 配置构造语义注入（未配置返回 (None, None)）。"""
+    def _build_semantic_injections(self, llm_cfg, report, sink):
+        """后台专用：先拆 OCR 连读，再滤词行；同一词流复用结果。"""
         try:
             from app.semantics.word_filter import make_word_row_filter
             from app.semantics.ocr_fix import make_ocr_fix_filter
             from app.semantics.layout_hint import make_layout_hint
             from app.semantics.llm_resolver import LLMResolver
-            from app.semantics.semantic_layer import SemanticReport
-
-            llm_cfg = None
-            try:
-                llm_cfg = dict(self._ctx.config.get("llm") or {})
-            except Exception:
-                llm_cfg = None
             if not llm_cfg:
                 return None, None
             probe = LLMResolver.from_config(llm_cfg)
             if not probe.enabled:
                 return None, None
-            report = SemanticReport()
-            sink = []
+            f_ocr = make_ocr_fix_filter(llm_cfg, report, sink)
+            f_row = make_word_row_filter(llm_cfg, report, sink)
+            cache = {}
 
             def _combined(items):
-                f_ocr = make_ocr_fix_filter(llm_cfg, report, sink)
+                if not items:
+                    return items
+                key = tuple((it.text, it.bbox, it.confidence, it.source,
+                             getattr(it, "color", None)) for it in items)
+                if key in cache:
+                    return list(cache[key])
                 if f_ocr is not None:
                     items = f_ocr(items)
-                f_row = make_word_row_filter(llm_cfg, report, sink)
                 if f_row is not None:
                     items = f_row(items)
+                cache[key] = list(items)
                 return items
 
-            self._pending_semantic_report = report
-            self._pending_semantic_warnings = sink
             return _combined, make_layout_hint(llm_cfg, report, sink)
         except Exception:
             return None, None
 
-    def _start_bg_semantics(self, target: ExtractionTarget) -> None:
-        """【事故修复架构】后台 LLM 语义：词行分类（发现污染词→带过滤器
-        重分析升级）+ 参数域过滤。全程后台线程绝不阻塞 UI；完成经信号回
-        GUI 刷新；目标已删除/切换则丢弃。"""
+    def _start_bg_semantics(self, target: ExtractionTarget) -> bool:
+        """在副本上后台预处理和重分析，GUI 线程核对快照后应用。"""
+        if target.extraction_mode == "manual":
+            return False
         import threading
+        from copy import copy, deepcopy
 
         try:
             llm_cfg = dict(self._ctx.config.get("llm") or {})
         except Exception:
-            return
+            return False
         from app.semantics.llm_resolver import LLMResolver
         try:
             if not llm_cfg or not LLMResolver.from_config(llm_cfg).enabled:
-                return
+                return False
         except Exception:
-            return
-        if target.kind == "table":
-            return
-
-        def _tick_signature(t):
-            try:
-                return [(len(p.axis_groups),
-                         tuple((g.role, len(g.ticks)) for g in p.axis_groups))
-                        for p in t.panels]
-            except Exception:
-                return None
-
-        def _user_edited(before, t):
-            return before is not None and _tick_signature(t) != before
+            return False
+        if target.kind == "table" or self._semantic_has_manual_results(target):
+            return False
+        key = id(target)
+        if self._vlm_jobs.get(key, 0):
+            return False
+        if key in self._bg_semantics_running:
+            return True
+        epoch = self._vlm_epochs.get(key, 0)
+        snapshot = deepcopy(target.to_dict())
+        # 图像只读共享，轴/点/报告等可变状态独立；不重置主引擎的注入。
+        image = getattr(target, "_analysis_image", None)
+        candidate = ExtractionTarget.from_dict(deepcopy(snapshot))
+        if image is not None:
+            candidate._analysis_image = image
+        engine = copy(self._engine)
+        engine._llm_config_provider = lambda: llm_cfg
+        project, document = self.project, self._document
 
         def _worker():
             try:
-                from app.semantics.word_filter import (SemanticReport,
-                                                       cluster_word_rows,
-                                                       make_word_row_filter)
-                from app.semantics.semantic_layer import run_semantic_task
-                image = self._engine.get_analysis_image(target)
+                from collections import Counter
+                from app.semantics.semantic_layer import SemanticReport
+                from app.workbench.engine import _items_to_text
+
+                image = engine.get_analysis_image(candidate)
                 if image is None:
-                    return
-                sig0 = _tick_signature(target)   # 用户编辑守卫快照
-                items = self._engine._pdf_text_items(
-                    target, 0, 0, image.shape[1], image.shape[0])
-                rows = cluster_word_rows(items or [])
-                payload_rows = [[(it.text or "").strip() for it in row]
-                                for row in rows]
+                    raise ValueError("无分析图像")
                 rep = SemanticReport()
-                res = run_semantic_task(
-                    "word_row_classify", {"rows": payload_rows}, llm_cfg, rep)
-                dirty = bool(res.ok and any(
-                    r in ("caption", "body_text", "junk")
-                    for r in res.data["rows"]))
-                if not res.ok:
-                    self.statusBar().showMessage(
-                        f"LLM 词行分类未生效（{res.error[:60]}）——保持规则结果", 6000)
-                # 【次序修复】重分析在前（会重建 panels），标注类在后防冲掉
-                self._engine._llm_config_provider = lambda: llm_cfg
-                if dirty and not _user_edited(sig0, target):
-                    flt = make_word_row_filter(llm_cfg, rep)
+                sink = []
+                flt, layout = self._build_semantic_injections(llm_cfg, rep, sink)
+                if flt is None:
+                    raise ValueError("语义预处理未启用")
+                # 两种词源都检查：位图 PDF 的文本层可能只有图注。
+                sources = [
+                    _items_to_text(engine._ocr_page(image, candidate.page_no)),
+                    engine._pdf_text_items(
+                        candidate, 0, 0, image.shape[1], image.shape[0]),
+                ]
+                changed = False
+                for items in sources:
+                    if items:
+                        fixed = flt(items)
+                        changed |= (Counter((i.text, i.bbox) for i in fixed) !=
+                                    Counter((i.text, i.bbox) for i in items))
+                if changed:
+                    from app.workbench.crop_isolation import compute_isolation_bbox
+                    from app.workbench.v4_pipeline import post_process_target
+
+                    # 手工裁剪尚无单独来源字段；不同于规则计算框即视为人工框。
+                    manual_crops = [
+                        (p.bbox_analysis, p.isolation_bbox) for p in candidate.panels
+                        if p.isolation_bbox is not None and
+                        tuple(p.isolation_bbox) != compute_isolation_bbox(p)]
+                    engine.analyze_target(candidate, semantic_filter=flt,
+                                          layout_hint=layout)
+                    for bbox, crop in manual_crops:
+                        matches = [p for p in candidate.panels if p.bbox_analysis == bbox]
+                        if len(matches) != 1:
+                            raise ValueError("子图布局已变化，保留人工裁剪范围与原结果")
+                        matches[0].isolation_bbox = crop
+                    post_process_target(candidate, engine=engine)
+                for panel in candidate.panels:
                     try:
-                        self._engine.analyze_target(target, semantic_filter=flt)
-                        self.statusBar().showMessage(
-                            "LLM 语义升级完成（图注/噪声词已从定标剔除）", 6000)
-                    except Exception:
-                        pass
-                elif dirty and _user_edited(sig0, target):
-                    self.statusBar().showMessage(
-                        "检测到你已手动编辑定标——跳过 LLM 重分析，以你的修改为准", 8000)
-                # 参数域标注 + 误差判型守卫（后台，只标注/清误差不改定标）
-                for panel in target.panels:
-                    try:
-                        self._engine._metric_domain_filter(panel, target)
+                        engine._metric_domain_filter(panel, candidate)
                     except Exception:
                         pass
                 try:
-                    self._engine.apply_error_form_guard(target)
+                    engine.apply_error_form_guard(candidate)
                 except Exception:
                     pass
-                self._bg_semantics_ready.emit(target)
-            except Exception:
-                pass  # 后台失败=保持规则结果
+                if candidate.to_dict() != snapshot:
+                    candidate.semantic_report = rep.to_dict()
+                    if candidate.panels:
+                        candidate.panels[0].warnings.extend(sink)
+                failed = rep.summary["failed"]
+                message = ("LLM 语义升级完成（OCR 拆词/词行过滤已应用）" if changed
+                           else "LLM 语义分析完成")
+                if failed:
+                    message += "；部分语义任务未生效，保留对应规则结果"
+                self._bg_semantics_ready.emit({
+                    "target": target, "candidate": candidate, "snapshot": snapshot,
+                    "project": project, "document": document, "message": message,
+                    "vlm_epoch": epoch, "model": safe_model_config(llm_cfg),
+                })
+            except Exception as exc:
+                # 错误提示也回到 GUI 线程；副本失败不改变原目标。
+                self._bg_semantics_ready.emit({
+                    "target": target, "candidate": candidate, "snapshot": snapshot,
+                    "project": project, "document": document,
+                    "error": type(exc).__name__,
+                    "vlm_epoch": epoch, "model": safe_model_config(llm_cfg),
+                    "message": f"LLM 语义升级未生效（{str(exc)[:60]}），保持规则结果",
+                })
 
         self.statusBar().showMessage("LLM 语义后台分析中（不阻塞操作）…", 4000)
-        threading.Thread(target=_worker, daemon=True).start()
-
-    def _on_bg_semantics_ready(self, target) -> None:
-        """GUI 线程：后台语义完成后刷新（目标仍是当前活动目标才刷新）。"""
+        self._bg_semantics_running.add(key)
         try:
-            if target is not getattr(self, "_active_target", None):
+            threading.Thread(target=_worker, daemon=True).start()
+        except Exception:
+            self._bg_semantics_running.discard(key)
+            return False
+        return True
+
+    @staticmethod
+    def _semantic_has_manual_results(target) -> bool:
+        from app.workbench.models import ReviewState
+
+        if target.extraction_mode == "manual":
+            return True
+        protected = {ReviewState.CONFIRMED, ReviewState.MANUAL_CORRECTED}
+        for panel in target.panels:
+            for group in panel.axis_groups:
+                if (group.review_state in protected or
+                        any(t.source == "manual" for t in group.ticks)):
+                    return True
+            for series in panel.series:
+                if series.review_state in protected or any(
+                        p.review_state in protected or p.source == "manual"
+                        for p in series.points):
+                    return True
+        return False
+
+    def _on_bg_semantics_ready(self, result) -> None:
+        """GUI 线程：同工程、同文档、同目标且值未改变才提交副本。"""
+        outcome = "discarded_context"
+        try:
+            target = result["target"]
+            key = id(target)
+            if (self.project is not result["project"] or
+                    self._document is not result["document"] or
+                    target is not self._active_target or
+                    not any(t is target for t in self.project.targets)):
                 return
+            if result.get("error"):
+                outcome = "failed"
+                self.statusBar().showMessage(result["message"], 6000)
+                return
+            if (self._vlm_jobs.get(key, 0) or
+                    self._vlm_epochs.get(key, 0) != result["vlm_epoch"] or
+                    self._semantic_has_manual_results(target) or
+                    target.to_dict() != result["snapshot"]):
+                outcome = "discarded_conflict"
+                self.statusBar().showMessage(
+                    "目标数据已更新，已跳过后台语义替换，保留当前修改", 8000)
+                return
+            candidate = result["candidate"]
+            self.statusBar().showMessage(result["message"], 6000)
+            if candidate is None or candidate.to_dict() == result["snapshot"]:
+                outcome = "failed" if candidate is None else "unchanged"
+                return
+            with transaction(self.project, "semantic.apply", "algorithm", {"target_id": target.target_id, "candidate": deepcopy(candidate.to_dict())}):
+                target.__dict__.update(candidate.__dict__)
+            outcome = "applied"
             self._enter_panel_stage()
             self._refresh_problems()
         except Exception:
-            pass
+            outcome = "failed"
+        finally:
+            target = result["target"]
+            if result.get("project") is not None:
+                candidate = result.get("candidate")
+                checkpoint(result["project"], "semantic.complete", "algorithm", {
+                    "target_id": target.target_id, "outcome": outcome,
+                    "message": result.get("message"), "model": result.get("model", {}),
+                    "candidate": candidate.to_dict() if candidate is not None else None,
+                    "error": result.get("error"),
+                }, force=True)
+                self._recover_detached_project(result["project"])
+            self._bg_semantics_running.discard(id(target))
+            self._start_pending_vlm_enhance(target)
+
+    def _begin_vlm_job(self, target) -> None:
+        key = id(target)
+        self._vlm_jobs[key] = self._vlm_jobs.get(key, 0) + 1
+        self._vlm_epochs[key] = self._vlm_epochs.get(key, 0) + 1
+
+    def _finish_vlm_job(self, target) -> None:
+        key = id(target)
+        remaining = self._vlm_jobs.get(key, 0) - 1
+        if remaining > 0:
+            self._vlm_jobs[key] = remaining
+        else:
+            self._vlm_jobs.pop(key, None)
+
+    def _start_pending_vlm_enhance(self, target) -> None:
+        """语义结果已提交/放弃后，才允许自动 VLM 持有当前 panels。"""
+        if target.extraction_mode == "manual":
+            self._pending_vlm_enhance.pop(id(target), None)
+            return
+        import threading
+
+        key = id(target)
+        if key in self._bg_semantics_running or self._vlm_jobs.get(key, 0):
+            return
+        job = self._pending_vlm_enhance.pop(key, None)
+        if job is None:
+            return
+        cfg, project, document = job
+        if (self.project is not project or self._document is not document or
+                not any(t is target for t in self.project.targets)):
+            return
+        self._begin_vlm_job(target)
+        try:
+            threading.Thread(target=self._v4_enhance_worker,
+                             args=(prepare_candidate(self.project, target, cfg), cfg), daemon=True).start()
+        except Exception:
+            self._finish_vlm_job(target)
 
     def _merge_continued_table(self, target) -> None:
         """【批2·项5】续接表格合并：找主表格目标 → 列结构对齐 → cells
@@ -484,7 +705,76 @@ class WorkbenchWindow(QMainWindow):
 
     def _on_manual_target(self, target: ExtractionTarget) -> None:
         """人工框选入口（第四节：只处理框选区域，不做整页自动发现）。"""
+        if target.extraction_mode == "manual":
+            try:
+                self._engine.initialize_manual_target(target)
+                with transaction(self.project, "target.manual.create", "human",
+                                 {"target_id": target.target_id}):
+                    self.project.targets.append(target)
+                self._activate_registered_target(target)
+                self._enter_panel_stage()
+                self._refresh_problems()
+            except Exception as exc:
+                QMessageBox.warning(self, "人工目标创建失败", f"{exc}\n请返回原文重新框选。")
+            return
         self._analyze_and_register(target, manual=True)
+
+    def _take_over_target(self) -> None:
+        """Stop automatic writes to this target while retaining its observations."""
+        target = self._active_target
+        if target is None or target.kind != "chart":
+            self.statusBar().showMessage("请先选择图表目标，或在原文点击「人工取点（框选）」", 8000)
+            return
+        if not target.panels:
+            self._restart_manual_target()
+            return
+        with transaction(self.project, "target.manual.takeover", "human",
+                         {"target_id": target.target_id}, force=True):
+            target.extraction_mode = "manual"
+        self._pending_vlm_enhance.pop(id(target), None)
+        self._vlm_epochs[id(target)] = self._vlm_epochs.get(id(target), 0) + 1
+        self._refresh_target_list()
+        self._enter_panel_stage()
+        self.statusBar().showMessage("已转为人工处理，现有定标和数据保留；自动原结果及后续修改会保存在工程历史。", 10000)
+
+    def _restart_manual_target(self) -> None:
+        """Replace current working state only after an empty manual target is ready.
+
+        The same target identity avoids exporting automatic and manual duplicates;
+        the transaction retains the complete original result, including bad panels.
+        """
+        target = self._active_target
+        if target is None or target.kind != "chart":
+            self.statusBar().showMessage("请先选择图表目标", 6000)
+            return
+        try:
+            image = self._engine.get_analysis_image(target)
+            if image is None:
+                raise ValueError("找不到原框选图像，请回到原文重新框选")
+            replacement = ExtractionTarget.from_dict(deepcopy(target.to_dict()))
+            replacement.extraction_mode = "manual"
+            replacement.panels = []
+            replacement.selected_panel_ids = []
+            replacement.figure_schema = None
+            replacement.semantic_report = None
+            replacement.semantic_attachments = []
+            replacement.confirmed_excluded_series_ids = []
+            replacement.non_metric_series = []
+            replacement._analysis_image = image.copy()
+            self._engine.initialize_manual_target(replacement)
+            index = next(i for i, item in enumerate(self.project.targets) if item is target)
+            with transaction(self.project, "target.manual.restart", "human",
+                             {"target_id": target.target_id}, force=True):
+                self.project.targets[index] = replacement
+            self._pending_vlm_enhance.pop(id(target), None)
+            self._vlm_epochs[id(target)] = self._vlm_epochs.get(id(target), 0) + 1
+            self._activate_registered_target(replacement)
+            self._enter_panel_stage()
+            self._refresh_problems()
+            self.statusBar().showMessage("已从原框选开始人工取点；原自动/人工结果完整保存在工程历史，当前不重复导出。", 10000)
+        except Exception as exc:
+            logger.exception("重新人工取点失败")
+            self.statusBar().showMessage(f"无法开始人工取点：{exc}；原结果保留。", 10000)
 
     def _on_auto_discover(self, page_no: int) -> None:
         with self._busy("正在自动发现本页图表"):
@@ -502,11 +792,19 @@ class WorkbenchWindow(QMainWindow):
 
     def _analyze_and_register(self, target: ExtractionTarget, *, manual: bool) -> None:
         """【V4 Phase 1】后台分析：判型 → analyze → 后处理 → 信号回 GUI 注册。"""
+        if target.extraction_mode == "manual":
+            self.statusBar().showMessage("人工取点目标不进入自动分析", 6000)
+            return
         import threading
 
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication, QLabel
 
+        target._history_project = self.project
+        target._history_engine = self._engine
+        target._history_stages = []
+        checkpoint(self.project, "target.select", "human" if manual else "algorithm",
+                   {"input": deepcopy(target.to_dict())}, force=True)
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         self._analysis_banner = QLabel("① 正在识别目标类型…")
         self._analysis_banner.setStyleSheet(
@@ -601,7 +899,13 @@ class WorkbenchWindow(QMainWindow):
         ——旧版在注册关键路径上，用户要等全部 VLM 步骤跑完才能进定标页
         （verify 每批 ≤180s × N 批 = "永远在验证数据点"）。现在 worker 只做
         基础流程，注册后另起 _v4_enhance_worker 后台增强。"""
+        if target.extraction_mode == "manual":
+            return
         llm_cfg = self._v4_llm_cfg()
+        project = getattr(target, "_history_project", self.project)
+        target._history_model = safe_model_config(llm_cfg)
+        stages = getattr(target, "_history_stages", [])
+        target._history_stages = stages
         try:
             from app.vlm.classify import apply_classification, classify_target
             from app.workbench.v4_pipeline import post_process_target
@@ -611,7 +915,7 @@ class WorkbenchWindow(QMainWindow):
             png = self._render_classify_image(target)
             try:
                 result = classify_target(target, png, llm_cfg,
-                                         project_cache=self.project.vlm_cache)
+                                         project_cache=project.vlm_cache)
             except Exception:
                 result = {"kind": "chart", "chart_type": "unknown",
                           "is_multi_panel": False, "no_split": False,
@@ -634,9 +938,10 @@ class WorkbenchWindow(QMainWindow):
                 }
             try:
                 apply_classification(target, result)
+                stages.append({"stage": "classification", "result": deepcopy(result)})
                 if (target.kind == "table"
                         and result.get("table_truncated") == "true"):
-                    prev = next((t for t in reversed(self.project.targets)
+                    prev = next((t for t in reversed(project.targets)
                                  if t.kind == "table" and t.table_cells
                                  and t.target_id != target.target_id), None)
                     if prev is not None:
@@ -647,15 +952,21 @@ class WorkbenchWindow(QMainWindow):
             self._analysis_step_changed.emit("正在分析图表…")
             try:
                 self._engine.analyze_target(target)
+                stages.append({"stage": "engine", "result": deepcopy(target.to_dict())})
                 self._maybe_retype_once(target)
             except Exception as exc:
                 logger.exception("引擎分析失败")
+                stages.append({"stage": "engine", "outcome": "failed",
+                               "error": type(exc).__name__, "result": deepcopy(target.to_dict())})
                 # 不抛——继续走后处理（可能 partial 结果）
 
             self._analysis_step_changed.emit("正在清理和校验…")
             try:
                 summary = post_process_target(target, engine=self._engine)
-            except Exception:
+                stages.append({"stage": "post_process", "result": deepcopy(target.to_dict())})
+            except Exception as exc:
+                stages.append({"stage": "post_process", "outcome": "failed",
+                               "error": type(exc).__name__, "result": deepcopy(target.to_dict())})
                 summary = "后处理跳过（异常）"
         except Exception as exc:
             import traceback
@@ -664,20 +975,17 @@ class WorkbenchWindow(QMainWindow):
         finally:
             # 无论什么情况都必须发信号回 GUI——绝不卡死在 worker 里
             self._v4_analysis_ready.emit(target, manual, summary)
-        # 【A8 修复】注册后 VLM 增强总闸（v4.enhance=false 全跳——风险表回滚）
-        if (llm_cfg and target.kind == "chart"
-                and bool(self._ctx.config.get("v4.enhance", True))):
-            import threading
-            threading.Thread(target=self._v4_enhance_worker,
-                             args=(target, llm_cfg), daemon=True).start()
 
     def _v4_enhance_worker(self, target: ExtractionTarget, llm_cfg: dict) -> None:
         """【A8 修复】注册后的 VLM 增强链（轴救援→B 路径→自动修正）：
         墙钟总帽 _VLM_ENHANCE_BUDGET_S，verify 每批回报进度，任何失败跳过。"""
+        if target.extraction_mode == "manual":
+            return
         import time as _time
 
         deadline = _time.monotonic() + self._VLM_ENHANCE_BUDGET_S
         notes: list[str] = []
+        cache = getattr(target, "_history_job", {}).get("cache", self.project.vlm_cache)
         try:
             from app.vlm.autofix import autofix_target
             from app.vlm.propose import axis_ticks_rescue, propose_for_panel
@@ -698,7 +1006,7 @@ class WorkbenchWindow(QMainWindow):
                     try:
                         note = axis_ticks_rescue(
                             target, panel, self._engine, llm_cfg,
-                            self.project.vlm_cache)
+                            cache)
                         if note:
                             notes.append(note)
                     except Exception:
@@ -713,7 +1021,7 @@ class WorkbenchWindow(QMainWindow):
                         try:
                             note = propose_for_panel(
                                 target, panel, self._engine, llm_cfg,
-                                self.project.vlm_cache, chart_hint=chart_hint)
+                                cache, chart_hint=chart_hint)
                             if note:
                                 notes.append(note)
                         except Exception:
@@ -729,7 +1037,7 @@ class WorkbenchWindow(QMainWindow):
                 try:
                     fix_note = autofix_target(
                         target, self._engine, llm_cfg,
-                        self.project.vlm_cache, deadline=deadline,
+                        cache, deadline=deadline,
                         progress_cb=lambda s: self._analysis_step_changed.emit(s),
                         verify_cfg=verify_cfg,
                         auto_fix_enabled=bool(
@@ -751,7 +1059,11 @@ class WorkbenchWindow(QMainWindow):
     def _on_vlm_enhance_done(self, target: ExtractionTarget, message: str,
                              changed: bool) -> None:
         """GUI 线程：增强完成——有变更才刷新当前页（不打断用户其它操作）。"""
-        if target is not getattr(self, "_active_target", None):
+        original = getattr(target, "_history_job", {}).get("target", target)
+        self._finish_vlm_job(original)
+        target = self._commit_background_candidate(target, "vlm.enhance", {"message": message},
+                                  reject_reason="discarded_manual" if original.extraction_mode == "manual" else None)
+        if target is None or target is not getattr(self, "_active_target", None):
             return
         if changed:
             current = self._current_panel()
@@ -763,10 +1075,13 @@ class WorkbenchWindow(QMainWindow):
                     self.points_page.load_panel(target, current)
             self._refresh_problems()
         self.statusBar().showMessage(
-            ("VLM 增强：" + message) if message else "VLM 增强完成", 8000)
+            ("智能辅助：" + message) if message else "智能辅助已结束，未取得有效复核结果", 8000)
 
     def _on_vlm_propose_requested(self, target, panel) -> None:
         """【Phase 2】取点页「VLM 补点」手动触发：救援轴 → B 路径补点（后台）。"""
+        if target.extraction_mode == "manual":
+            self.statusBar().showMessage("当前目标使用人工取点，请使用图上添加点或补充误差", 6000)
+            return
         import threading
 
         llm_cfg = self._v4_llm_cfg()
@@ -774,30 +1089,44 @@ class WorkbenchWindow(QMainWindow):
             self.statusBar().showMessage(
                 "VLM 补点需要先在「LLM 设置」配置并启用（可选功能）", 6000)
             return
+        self._begin_vlm_job(target)
+        candidate = prepare_candidate(self.project, target, llm_cfg)
+        candidate_panel = next(p for p in candidate.panels if p.panel_id == panel.panel_id)
+        cache = candidate._history_job["cache"]
 
         def _worker():
             try:
                 from app.vlm.propose import axis_ticks_rescue, propose_for_panel
-                axis_ticks_rescue(target, panel, self._engine, llm_cfg,
-                                  self.project.vlm_cache)
-                note = propose_for_panel(target, panel, self._engine, llm_cfg,
-                                         self.project.vlm_cache,
+                axis_ticks_rescue(candidate, candidate_panel, self._engine, llm_cfg,
+                                  cache)
+                note = propose_for_panel(candidate, candidate_panel, self._engine, llm_cfg,
+                                         cache,
                                          chart_hint=(
                                              "bar" if (target.chart_type or "") == "bar" else ""))
-                self._vlm_propose_done.emit(target, panel,
+                self._vlm_propose_done.emit(candidate, candidate_panel,
                                             note or "VLM 补点未产出（见问题中心提示）")
             except Exception as exc:
-                self._vlm_propose_done.emit(target, panel, f"VLM 补点失败：{exc}")
+                self._vlm_propose_done.emit(candidate, candidate_panel, f"VLM 补点失败：{exc}")
 
         self.statusBar().showMessage("VLM 补点后台执行中（不阻塞操作）…", 6000)
-        threading.Thread(target=_worker, daemon=True).start()
+        try:
+            threading.Thread(target=_worker, daemon=True).start()
+        except Exception:
+            self._finish_vlm_job(target)
+            raise
 
     def _on_vlm_propose_done(self, target, panel, message: str) -> None:
         """GUI 线程：补点完成刷新取点页（仍是当前目标/panel 才刷）。"""
-        if target is not getattr(self, "_active_target", None):
+        original = getattr(target, "_history_job", {}).get("target", target)
+        self._finish_vlm_job(original)
+        target = self._commit_background_candidate(target, "vlm.propose", {"trigger": "human", "message": message},
+                                  reject_reason="discarded_manual" if original.extraction_mode == "manual" else None)
+        self._start_pending_vlm_enhance(original)
+        if target is None or target is not getattr(self, "_active_target", None):
             return
         current = self._current_panel()
-        if current is panel:
+        if current is not None and current.panel_id == panel.panel_id:
+            panel = current
             self.points_page.load_panel(target, panel)
         self._refresh_problems()
         self.statusBar().showMessage(message, 8000)
@@ -846,14 +1175,29 @@ class WorkbenchWindow(QMainWindow):
     def _on_v4_analysis_ready(self, target: ExtractionTarget, manual: bool,
                               summary: str) -> None:
         """GUI 线程：注册分析完成的目标。异常必须显示，绝不能静默卡死。"""
+        origin = getattr(target, "_history_project", self.project)
+        if origin is not self.project:
+            checkpoint(origin, "analysis.complete", "algorithm", {
+                "target_id": target.target_id, "automatic_result": deepcopy(target.to_dict()),
+                "stages": getattr(target, "_history_stages", []), "message": summary,
+                "model": getattr(target, "_history_model", {}), "outcome": "discarded_context",
+            }, force=True)
+            self._recover_detached_project(origin)
+            return
         self._dismiss_analysis_banner()
+        if target.extraction_mode == "manual":
+            return
         try:
             if "失败" in summary and not target.panels and not target.table_cells:
+                checkpoint(self.project, "analysis.complete", "algorithm", {
+                    "target_id": target.target_id, "automatic_result": deepcopy(target.to_dict()),
+                    "stages": getattr(target, "_history_stages", []), "message": summary,
+                    "model": getattr(target, "_history_model", {}), "outcome": "failed",
+                }, force=True)
                 from PySide6.QtWidgets import QMessageBox
                 QMessageBox.warning(self, "目标分析失败",
                                     f"{summary[:500]}\n可尝试更精确地框选。")
                 return
-            self._start_bg_semantics(target)
             rep = getattr(self, "_pending_semantic_report", None)
             if rep is not None:
                 try:
@@ -874,9 +1218,14 @@ class WorkbenchWindow(QMainWindow):
             if manual and not target.figure_no:
                 self._ask_figure_identity(target)
             self.project.targets.append(target)
-            self._refresh_target_list()
-            self._active_target = target
-            self._active_panel_index = 0
+            checkpoint(self.project, "analysis.complete", "algorithm", {
+                "target_id": target.target_id,
+                "automatic_result": deepcopy(target.to_dict()),
+                "stages": getattr(target, "_history_stages", []),
+                "model": getattr(target, "_history_model", {}),
+                "message": summary,
+            }, force=True)
+            self._activate_registered_target(target)
             # 【UX 修复】必须进定标页（即使 panels 空也切页显示状态，
             # 绝不静默卡死在原文页）
             if target.panels:
@@ -889,6 +1238,13 @@ class WorkbenchWindow(QMainWindow):
             self._refresh_problems()
             self._maybe_prompt_manual_calibration(target)
             self.statusBar().showMessage(f"{summary[:200]}", 8000)
+            cfg = self._v4_llm_cfg()
+            if (cfg and target.kind == "chart" and
+                    bool(self._ctx.config.get("v4.enhance", True))):
+                self._pending_vlm_enhance[id(target)] = (
+                    cfg, self.project, self._document)
+            if not self._start_bg_semantics(target):
+                self._start_pending_vlm_enhance(target)
         except Exception as exc:
             import traceback
             from PySide6.QtWidgets import QMessageBox
@@ -899,24 +1255,30 @@ class WorkbenchWindow(QMainWindow):
 
     def _maybe_prompt_manual_calibration(self, target) -> None:
         """检测自动定标不可用的轴 → 非模态提示转手动（可继续操作主窗）。"""
+        from app.workbench.recalc import validate_axis_group
         try:
             reasons = []
+            first_missing = None
             for i, panel in enumerate(target.panels):
                 for role, g in (("X", panel.group("x")), ("Y", panel.group("y"))):
-                    valid = [t for t in (g.ticks if g else [])
-                             if t.value is not None and t.value == t.value]
-                    if g is None or len(valid) < 2:
+                    valid, reason = validate_axis_group(g) if g else (False, "未检出")
+                    if not valid:
+                        if first_missing is None:
+                            first_missing = i
                         label = panel.label or chr(ord('a') + i)
                         reasons.append(f"子图 {label} 的 {role} 轴"
-                                       f"（{'未检出' if g is None else '刻度不足'}）")
+                                       f"（{reason}）")
             if not reasons:
                 return
             from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
+            previous = getattr(self, "_calibration_dialog", None)
+            if previous is not None:
+                previous.close()
             dialog = QDialog(self)
+            self._calibration_dialog = dialog
             dialog.setWindowTitle("需要手动定标（可继续操作界面）")
             dialog.setModal(False)
-            dialog.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
             dialog._target = target
             dialog._main_window = self
             layout = QVBoxLayout(dialog)
@@ -936,22 +1298,28 @@ class WorkbenchWindow(QMainWindow):
             layout.addLayout(btn_row)
 
             def _enter():
+                # Finish this interaction before entering another page. Do not
+                # open the axis picker from inside a still-visible prompt.
+                dialog.close()
+                if not any(item is target for item in self.project.targets):
+                    return
+                self._active_target = target
+                self._active_panel_index = first_missing
                 self._switch_stage("axis")
-                dialog._target_panel = target.panels[0] if target.panels else None
-                self._active_panel_index = 0
+                self.flow.set_step(4)
+                dialog._target_panel = target.panels[first_missing]
                 if dialog._target_panel is not None:
                     self.axis_page.load_panel(target, dialog._target_panel)
-                self.axis_page.btn_add_tick.setChecked(True)
                 self.statusBar().showMessage(
-                    "手动定标模式：点击图中刻度位置 → 输入数值；两个刻度即可建轴，"
-                    "完成后到取点页可「图上添加点」", 10000)
-                dialog.close()
+                    "已进入缺失定标的子图：用「增删坐标轴」补轴，再点「图上添加刻度」；"
+                    "可随时返回原文或保存工程。", 10000)
 
             btn_yes.clicked.connect(_enter)
             btn_no.clicked.connect(dialog.close)
             dialog.show()
         except Exception:
-            pass
+            logger.exception("显示手动定标提示失败")
+            self.statusBar().showMessage("请点击流程中的 XY 定标修正坐标；当前工程仍可保存。", 10000)
 
     def _ask_figure_identity(self, target: ExtractionTarget) -> None:
         """【E4 + UX 修复】图号未确认 → 非模态对话框：不阻塞主窗，
@@ -994,17 +1362,18 @@ class WorkbenchWindow(QMainWindow):
         layout.addWidget(manual_edit)
 
         def _apply():
-            manual_text = manual_edit.text().strip()
-            if manual_text:
-                target.figure_no = manual_text
-            else:
-                idx = combo.currentIndex()
-                if idx > 0:
-                    entry = entries[idx - 1]
-                    target.figure_no = entry.figure_no
-                    target.caption = target.caption or entry.text
-            if target.figure_no and target.figure_schema is not None:
-                target.figure_schema.figure_no = target.figure_no
+            with transaction(self.project, "target.identity.edit", details={"target_id": target.target_id}):
+                manual_text = manual_edit.text().strip()
+                if manual_text:
+                    target.figure_no = manual_text
+                else:
+                    idx = combo.currentIndex()
+                    if idx > 0:
+                        entry = entries[idx - 1]
+                        target.figure_no = entry.figure_no
+                        target.caption = target.caption or entry.text
+                if target.figure_no and target.figure_schema is not None:
+                    target.figure_schema.figure_no = target.figure_no
             self._refresh_target_list()
             self.statusBar().showMessage(
                 f"图号已确认为 {target.figure_no}", 6000)
@@ -1024,8 +1393,12 @@ class WorkbenchWindow(QMainWindow):
     def _build_target_schema(self, target: ExtractionTarget) -> None:
         """【E3↑】图表语义结构：规则部分即时（图号/x_var/metrics/caption 挖掘），
         LLM 语义部分后台线程（同 _llm_semantics_worker 模式，失败静默留空）。"""
+        if target.extraction_mode == "manual":
+            return
         from app.workbench.figure_schema import build_rule_schema
+        from app.workbench.metric_units import enrich_target_units
 
+        enrich_target_units(target, self._document._doc if self._document else None)
         target.figure_schema = build_rule_schema(target)
         llm_enabled = bool(self._ctx.config.get("llm.enabled", False))
         if not llm_enabled:
@@ -1043,20 +1416,27 @@ class WorkbenchWindow(QMainWindow):
         if not resolver.enabled:
             return
         import threading
+        candidate = prepare_candidate(self.project, target, self._ctx.config.get("llm") or {})
+        audit = self._audit
+        engine = self._engine
+        highlights = list(getattr(engine, "highlight_texts", []))
 
         def _worker():
+            target = candidate
+            evidence = {}
+
             from app.workbench.figure_schema import (apply_llm_schema,
                                                       schema_prompt_inputs)
             payload = schema_prompt_inputs(
-                target, getattr(self._engine, "highlight_texts", []))
+                target, highlights)
             try:
-                result = self._audit.audit(
+                result = audit.audit(
                     resolver, "resolve_figure_schema", payload, used_for="schema")
             except Exception:
                 result = None
             if result:
                 apply_llm_schema(target.figure_schema, result)
-                self._llm_semantics_ready.emit(target, {"schema": True})
+                evidence["schema"] = result
 
             # 【E3 环节 2】LLM 系列名规范化：Series 1/2/3 / 规则层污染名
             # （'ilex'/'-----' 等）→ 图例语义名（"CFA (■)"→"CFA"；图例语义
@@ -1068,7 +1448,7 @@ class WorkbenchWindow(QMainWindow):
             # 颗粒度映射，应用时**只改对应 panel 的系列**（此前全局映射把
             # ballota 子图也标成 ilex——用户实测错误）
             try:
-                legend_words = self._engine.frame_semantic_words(target)
+                legend_words = engine.frame_semantic_words(target)
                 panel_ctx = []
                 for p in target.panels:
                     # panel 标题词（子图顶部文本——'subsp. ilex' 等）作语境
@@ -1081,7 +1461,7 @@ class WorkbenchWindow(QMainWindow):
                         "panel_title_hint": title,
                         "series": [s.name for s in p.series]})
                 if legend_words and any(pc["series"] for pc in panel_ctx):
-                    naming = self._audit.audit(
+                    naming = audit.audit(
                         resolver, "resolve_series_names",
                         legend_words, panel_ctx, target.caption, used_for="series")
                     mapping = (naming or {}).get("mapping") if naming else None
@@ -1094,9 +1474,10 @@ class WorkbenchWindow(QMainWindow):
                                 if new_name and str(new_name).strip() \
                                         and new_name != series.name:
                                     series.name = str(new_name).strip()
-                        self._llm_semantics_ready.emit(target, {"series_names": True})
+                        evidence["series_names"] = naming
             except Exception:
                 pass   # 命名失败不影响数据
+            self._llm_semantics_ready.emit(candidate, {"candidate_evidence": evidence})
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -1115,6 +1496,7 @@ class WorkbenchWindow(QMainWindow):
         self.doc_page.enter_legend_mode()
         self.statusBar().showMessage("请在原文中框选图例区域（成排系列名文字）…", 10000)
 
+    @tracked_action("legend.apply", "human")
     def _on_legend_box(self, page_no: int, bbox_pt: tuple) -> None:
         """图例框选回调（E3b）——非图例模式忽略（正常建目标流程另发信号）。"""
         target = self._active_target
@@ -1141,13 +1523,20 @@ class WorkbenchWindow(QMainWindow):
         self.target_list.blockSignals(True)
         self.target_list.clear()
         for target in self.project.targets:
-            method = "✋" if target.selection_method == SelectionMethod.MANUAL else "🔍"
             # 【E4】目标列表带图号身份（登记表匹配）；未确认明确标注（绝不猜）
-            identity = target.figure_no or "图号未确认"
-            label = f"{method} {identity}｜第{target.page_no}页｜{target.caption[:18]}"
+            identity = target.figure_no or "框选图"
+            label = f"{identity} · 第{target.page_no}页"
+            if target.extraction_mode == "manual":
+                label = "人工取点｜" + label
             item = QListWidgetItem(label)
+            item.setToolTip(target.caption or "图号未确认，请对照原文")
             self.target_list.addItem(item)
         self.target_list.blockSignals(False)
+
+    def _activate_registered_target(self, target: ExtractionTarget) -> None:
+        self._refresh_target_list()
+        self._active_target = target
+        self._active_panel_index = 0
 
     def _open_target(self, row: int) -> None:
         if 0 <= row < len(self.project.targets):
@@ -1155,6 +1544,7 @@ class WorkbenchWindow(QMainWindow):
             self._active_panel_index = 0
             self._enter_panel_stage()
 
+    @tracked_action("target.delete", "human")
     def _delete_target(self) -> None:
         row = self.target_list.currentRow()
         if 0 <= row < len(self.project.targets):
@@ -1176,6 +1566,11 @@ class WorkbenchWindow(QMainWindow):
         panel = self._current_panel()
         if panel is not None:
             self.axis_page.load_panel(target, panel)
+            if target.extraction_mode == "manual":
+                self.statusBar().showMessage(
+                    "人工定标：先确认子图范围，再用「图上添加刻度」建立 X/Y；"
+                    "类别或对数请先选坐标类型，完成后确认定标进入取点")
+                return
             self.statusBar().showMessage(
                 "第④步：确认 XY 定标（机器已自动定标）——顶部下拉切换子图；"
                 "可直接拖动图中圆点/改表格数值/改坐标类型，修改立即重算；确认后进入取点")
@@ -1194,17 +1589,56 @@ class WorkbenchWindow(QMainWindow):
         if target is None or not (0 <= index < len(target.panels)):
             return
         self._active_panel_index = index
+        if not self._manual_panel_ready(target.panels[index]):
+            return
         self.points_page.load_panel(target, target.panels[index])
 
+    def _manual_panel_ready(self, panel) -> bool:
+        if self._active_target is None or self._active_target.extraction_mode != "manual":
+            return True
+        self.axis_page.load_panel(self._active_target, panel)
+        if self.axis_page.calibration_ready():
+            return True
+        self._switch_stage("axis")
+        self.flow.set_step(4)
+        return False
+
     def _axis_confirmed(self) -> None:
+        from app.workbench.manual_stages import is_manual
+        panel = self._current_panel()
+        target = self._active_target
+        extraction_message = ""
+        if target and panel and panel.points_need_reextract and not is_manual(target, panel, 'points'):
+            try:
+                with transaction(project_for(self), 'analysis.reextract.panel', 'algorithm',
+                                 {'target_id': target.target_id, 'panel_id': panel.panel_id}):
+                    image = self._engine.get_analysis_image(target)
+                    result = self._engine._reextract_panel(target, panel, image) if image is not None else None
+                    if result:
+                        panel.points_need_reextract = False
+                    else:
+                        extraction_message = "自动取点未获得有效结果，可勾选人工取点；定标已保留。"
+            except Exception as exc:
+                extraction_message = f"自动取点失败：{exc}；定标已保留，可勾选人工取点。"
         self._switch_stage("points")
         self.flow.set_step(6)
         panel = self._current_panel()
         if self._active_target and panel is not None:
             self.points_page.load_panel(self._active_target, panel)
         self.statusBar().showMessage(
-            "第⑥⑦步：核验数据点——表/图联动；「图上添加点」补漏；拖动圆点即改值；"
+            extraction_message or "第⑥⑦步：核验数据点——表/图联动；「图上添加点」补漏；拖动圆点即改值；"
             "双击表格行可精确编辑；确认后导出")
+
+    def _reextract_with_history(self, target):
+        if target.extraction_mode == "manual":
+            return "人工取点目标不执行自动重取", "请在取点页添加或修改数据"
+        from app.workbench.v4_pipeline import post_process_target
+        details = {"trigger": "human", "target_id": target.target_id}
+        with transaction(self.project, "analysis.reextract", "algorithm", details, force=True):
+            message = self._engine.re_extract(target)
+            post_msg = post_process_target(target, engine=self._engine)
+            details.update(message=message, post_process=post_msg, outcome="completed")
+        return message, post_msg
 
     def _points_confirmed(self) -> None:
         """确认后的四选择（非模态：不阻塞主窗操作）。"""
@@ -1228,7 +1662,7 @@ class WorkbenchWindow(QMainWindow):
         btn_reextract = QPushButton("重新取点\n按当前定标重新自动取点")
         btn_recal = QPushButton("重新定标\n回到 XY 定标修改刻度/模型")
         btn_switch = QPushButton("换图 / 换表\n回到原文选择其他目标")
-        btn_save = QPushButton("保存并导出\nExcel / CSV / 工程 全部打包")
+        btn_save = QPushButton("保存并导出\n工程 + 本篇文献 Excel")
         for b in (btn_reextract, btn_recal, btn_switch, btn_save):
             b.setMinimumSize(190, 100)
             b.setStyleSheet(style)
@@ -1248,9 +1682,7 @@ class WorkbenchWindow(QMainWindow):
 
                 def _do_reextract():
                     try:
-                        message = win._engine.re_extract(target)
-                        from app.workbench.v4_pipeline import post_process_target
-                        post_msg = post_process_target(target, engine=win._engine)
+                        message, post_msg = win._reextract_with_history(target)
                         win.statusBar().showMessage(
                             f"{message or '重新取点完成'}；{post_msg}", 8000)
                     except Exception as exc:
@@ -1288,10 +1720,12 @@ class WorkbenchWindow(QMainWindow):
         不能冻结 UI）；结果经信号回 GUI 线程应用（含刻度过期检查）。
         失败静默降级（第四十九节）；无 caption / LLM 关闭则跳过。
         """
+        if target.extraction_mode == "manual":
+            return
         from app.semantics.llm_resolver import LLMResolver
 
         llm_enabled = bool(self._ctx.config.get("llm.enabled", False))
-        self.flow.set_mode(llm_enabled, self._audit)
+        self._refresh_ai_status()
         if not llm_enabled or not target.caption:
             return
         resolver = LLMResolver.from_config({
@@ -1319,30 +1753,36 @@ class WorkbenchWindow(QMainWindow):
                 continue
             rescue_jobs.append((panel_index,
                                 [t.text for t in x_group.ticks],
-                                len(x_group.ticks)))
+                                len(x_group.ticks), deepcopy(x_group.to_dict())))
         import threading
 
+        candidate = prepare_candidate(self.project, target, self._ctx.config.get("llm") or {})
+        # This worker returns metadata only. It must not replace the entire live target.
+        candidate._metadata_response_only = True
         self._llm_thread = threading.Thread(
             target=self._llm_semantics_worker,
-            args=(target, resolver, rescue_jobs), daemon=True)
+            args=(candidate, resolver, rescue_jobs, self._audit), daemon=True)
         self._llm_thread.start()
         self.statusBar().showMessage(
             "LLM 语义增强后台执行中（不阻塞操作）——完成后状态栏提示", 4000)
 
-    def _llm_semantics_worker(self, target, resolver, rescue_jobs) -> None:
+    def _llm_semantics_worker(self, target, resolver, rescue_jobs, audit=None) -> None:
         """后台线程：仅网络调用，结果打包后回 GUI 线程应用。"""
+        if target.extraction_mode == "manual":
+            return
+        audit = audit or self._audit
         payload = {"error_type": None, "units": None, "rescues": []}
         try:
-            for panel_index, texts, n_ticks in rescue_jobs:
-                rescued = self._audit.audit(
+            for panel_index, texts, n_ticks, original_group in rescue_jobs:
+                rescued = audit.audit(
                     resolver, "resolve_tick_values", texts, used_for="time_label")
                 if rescued and rescued.get("values"):
                     payload["rescues"].append(
-                        (panel_index, rescued["values"], rescued.get("kind", "numeric"), n_ticks))
-            payload["error_type"] = self._audit.audit(
+                        (panel_index, rescued["values"], rescued.get("kind", "numeric"), n_ticks, original_group))
+            payload["error_type"] = audit.audit(
                 resolver, "resolve_error_type", [target.caption], used_for="error_type")
             if payload["error_type"] is not None:
-                payload["units"] = self._audit.audit(
+                payload["units"] = audit.audit(
                     resolver, "resolve_units", [], target.caption, used_for="unit")
         except Exception:
             pass  # 静默降级：LLM 失败不影响规则结果
@@ -1350,15 +1790,79 @@ class WorkbenchWindow(QMainWindow):
 
     def _on_llm_semantics_ready(self, target: ExtractionTarget, payload: dict) -> None:
         """GUI 线程：应用 LLM 结果（定标兜底 + 点元数据 + 顶栏状态）。"""
+        original = getattr(target, "_history_job", {}).get("target", target)
+        if getattr(target, "_metadata_response_only", False):
+            job = target._history_job
+            origin = job["project"]
+            outcome = ("discarded_context" if origin is not self.project else
+                       "discarded_deleted" if not any(t is original for t in origin.targets) else
+                       "discarded_manual" if original.extraction_mode == "manual" else "response_received")
+            checkpoint(origin, "semantic.response", "algorithm", {
+                **payload, "target_id": original.target_id, "model": job["model"],
+                "candidate": target.to_dict(), "outcome": outcome,
+            }, force=True)
+            self._recover_detached_project(origin)
+            if outcome != "response_received":
+                return
+            target = original
+        elif original.extraction_mode == "manual":
+            self._commit_background_candidate(target, "semantic.schema", payload,
+                                              reject_reason="discarded_manual")
+            return
+        elif hasattr(target, "_history_job"):
+            target = self._commit_background_candidate(target, "semantic.schema", payload)
+            if target is None:
+                return
         if target not in self.project.targets:
             return
+        with transaction(self.project, "semantic.metadata.apply", "algorithm",
+                         {"target_id": target.target_id, "response": payload}, force=True):
+            self._apply_llm_semantics_payload(target, payload)
+
+    def _commit_background_candidate(self, candidate, action, details, *, reject_reason=None):
+        origin = getattr(candidate, "_history_job", {}).get("project", self.project)
+        if (action == "semantic.schema" and not reject_reason
+                and hasattr(candidate, "_history_job") and "candidate_evidence" in details):
+            from app.workbench.history import commit_schema_candidate
+            applied = commit_schema_candidate(self.project, candidate, details)
+        else:
+            applied = commit_candidate(self.project, candidate, action, details, reject_reason=reject_reason)
+        self._recover_detached_project(origin)
+        return applied
+
+    def _recover_detached_project(self, project) -> None:
+        """Late results get a separate, self-contained recovery file after switching papers."""
+        if project is self.project:
+            return
+        try:
+            path = getattr(project, "_recovery_file", None)
+            if path is None:
+                import uuid
+                root = self._ctx.config.resolve_path(self._ctx.config.get("tasks.work_root", "tasks"))
+                name = Path(project.source_document_name or project.document_path or "工程").stem
+                path = Path(root) / "恢复工程" / f"{name}_{uuid.uuid4().hex[:12]}.sfeproj"
+                project._recovery_file = path
+            save_project(project, path)
+            self.statusBar().showMessage(f"上一文献的后台结果已保存到恢复工程：{path}", 30000)
+            logger.info("迟到结果恢复工程：%s", path)
+        except Exception as exc:
+            # Retain the object for a retry when the user next saves, and report the failed write.
+            self._unsaved_recovery = getattr(self, "_unsaved_recovery", {})
+            self._unsaved_recovery[id(project)] = project
+            self.statusBar().showMessage(f"恢复工程保存失败：{exc}；结果暂存内存，下次保存时重试", 30000)
+            logger.exception("迟到结果恢复工程保存失败")
+
+    def _apply_llm_semantics_payload(self, target: ExtractionTarget, payload: dict) -> None:
         # —— 定标兜底应用（刻度被用户改过则跳过该面板）
-        for panel_index, values, kind, n_ticks in payload.get("rescues", []):
+        for rescue in payload.get("rescues", []):
+            panel_index, values, kind, n_ticks = rescue[:4]
+            original_group = rescue[4] if len(rescue) > 4 else None
             if panel_index >= len(target.panels):
                 continue
             panel = target.panels[panel_index]
             x_group = panel.group("x")
-            if x_group is None or len(x_group.ticks) != n_ticks:
+            if (x_group is None or len(x_group.ticks) != n_ticks
+                    or (original_group is not None and x_group.to_dict() != original_group)):
                 continue  # 用户已编辑刻度——不覆盖
             from app.workbench.models import AxisTick
 
@@ -1382,12 +1886,14 @@ class WorkbenchWindow(QMainWindow):
         for panel in target.panels:
             for series in panel.series:
                 for point in series.points:
-                    if error_type and error_type != "Unknown":
+                    if (error_type and error_type != "Unknown"
+                            and not point.extra.get("manual_error_type")
+                            and point.review_state != ReviewState.MANUAL_CORRECTED):
                         point.extra["error_type"] = error_type
                     if units and isinstance(units, list) and units:
                         point.extra.setdefault("unit", units[0])
         self.project.llm_usage = self._audit.summary().get("records", [])
-        self.flow.set_mode(True, self._audit)
+        self._refresh_ai_status()
         summary = self._audit.summary()
         self.statusBar().showMessage(
             f"LLM 语义增强已应用：误差类型={error_type or '未判定'}"
@@ -1448,16 +1954,114 @@ class WorkbenchWindow(QMainWindow):
 
     # ------------------------------------------------------------------ 工程/导出/LLM
 
-    def _save_project(self) -> None:
+    def _save_project_as(self) -> bool:
+        return self._save_project(as_new=True)
+
+    def _save_project(self, as_new: bool = False) -> bool:
+        for key, pending in list(getattr(self, "_unsaved_recovery", {}).items()):
+            self._unsaved_recovery.pop(key)
+            self._recover_detached_project(pending)
         if not self.project.document_path:
             QMessageBox.information(self, "保存工程", "请先打开文档")
-            return
+            return False
+        paper_name = Path(self.project.source_document_name or self.project.document_path).stem
+        previous_path = self._project_file_path
+        directory = previous_path.parent if previous_path else Path(self.project.document_path).parent
+        if previous_path is None or as_new:
+            chosen = QFileDialog.getExistingDirectory(
+                self, f"选择保存位置（{paper_name}.sfeproj + {paper_name}.xlsx）", str(directory))
+            if not chosen:
+                return False
+            directory = Path(chosen)
+        path = directory / f"{paper_name}.sfeproj"
+        if path != previous_path or as_new:
+            if path.exists() or path.with_suffix(".xlsx").exists():
+                answer = QMessageBox.question(
+                    self, "替换已有工程和汇总表？", f"保存位置已有同名文件，将更新：\n{path}\n{path.with_suffix('.xlsx')}",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                if answer != QMessageBox.StandardButton.Yes:
+                    return False
+        focused = QApplication.focusWidget() if QApplication.instance() is not None else None
+        if focused is not None:
+            focused.clearFocus()
         self._log_correction_snapshot()
-        work_root = self._ctx.config.resolve_path(self._ctx.config.get("tasks.work_root", "tasks"))
-        path = default_project_path(work_root, self.project.document_path)
-        with self._busy("正在保存工程"):
-            save_project(self.project, path)
-        self.statusBar().showMessage(f"工程已保存：{path}", 8000)
+        self._capture_project_view()
+        checkpoint(self.project, "project.save.prepare", "system")
+        from copy import deepcopy
+        try:
+            with self._busy("正在保存完整工程和文献汇总表"):
+                checkpoint(self.project, "project.save.prepare", "system")
+                snapshot = WorkbenchProject.from_dict(deepcopy(self.project.to_dict()))
+                snapshot.source_document_bytes = self.project.source_document_bytes
+                save_project_pair(snapshot, path)
+        except Exception as exc:
+            QMessageBox.critical(self, "保存失败", f"工程和 Excel 未完成保存：{exc}")
+            return False
+        self.project.source_document_bytes = snapshot.source_document_bytes
+        self.project.source_document_name = snapshot.source_document_name
+        self.project.updated_at = snapshot.updated_at
+        self.project.operation_history = snapshot.operation_history
+        self.project._history_count = -1
+        self._project_file_path = path
+        self.statusBar().showMessage(f"已保存：{path.name} 和 {path.with_suffix('.xlsx').name}｜{path.parent}", 15000)
+        return True
+
+    def _capture_project_view(self) -> None:
+        stage = "document" if self.stack.isHidden() else (
+            "points" if self.stack.currentWidget() is self.points_page else "axis")
+        pending = getattr(self.axis_page, "_pending_crop_rect", None)
+        self.project.view_state = {
+            "stage": stage, "page": self.doc_page._current_page,
+            "target_id": self._active_target.target_id if self._active_target else "",
+            "panel_index": self._active_panel_index,
+            "doc_zoom_index": self.doc_page.zoom_combo.currentIndex(),
+            "axis_tab_index": self.axis_page.tabs.currentIndex(),
+            "points_focus_mode": self.points_page._focus_mode,
+            "series_filter": self.points_page.series_filter.currentText(),
+            "references_visible": self.btn_toggle_refs.isChecked(),
+            "pending_crop": ([pending.x(), pending.y(), pending.width(), pending.height()]
+                             if stage == "axis" and pending is not None else None),
+        }
+
+    def _restore_project_view(self) -> None:
+        self.semantic_capture.recover_pending()
+        state = self.project.view_state
+        self.doc_page._goto(int(state.get("page", 1)))
+        self.doc_page.zoom_combo.setCurrentIndex(int(state.get("doc_zoom_index", 0)))
+        target_id = state.get("target_id", "")
+        target = next((t for t in self.project.targets if t.target_id == target_id), None)
+        if target is None and self.project.targets:
+            target = self.project.targets[0]
+        self._active_target = target
+        if target is None or not target.panels:
+            self._switch_stage("document")
+            return
+        self._active_panel_index = max(0, min(int(state.get("panel_index", 0)), len(target.panels) - 1))
+        self.target_list.blockSignals(True)
+        self.target_list.setCurrentRow(self.project.targets.index(target))
+        self.target_list.blockSignals(False)
+        stage = state.get("stage", "points")
+        panel = self._current_panel()
+        self._switch_stage(stage if stage in ("document", "axis", "points") else "points")
+        if stage == "axis":
+            self.axis_page.load_panel(target, panel)
+            self.axis_page.tabs.setCurrentIndex(int(state.get("axis_tab_index", 0)))
+            if state.get("pending_crop"):
+                from PySide6.QtCore import QRectF
+                self.axis_page._on_crop_edited(QRectF(*state["pending_crop"]))
+                if self.axis_page._crop_rect_item is not None:
+                    self.axis_page.image_view.scene().removeItem(self.axis_page._crop_rect_item)
+                self.axis_page._draw_isolation_rect(reset_pending=False)
+            self.flow.set_step(4)
+        elif stage != "document":
+            if not self._manual_panel_ready(panel):
+                return
+            self.points_page._focus_mode = bool(state.get("points_focus_mode", True))
+            self.points_page.load_panel(target, panel)
+            self.points_page.series_filter.setCurrentText(state.get("series_filter", "全部系列"))
+            self.flow.set_step(7)
+        if stage != "document":
+            self.btn_toggle_refs.setChecked(bool(state.get("references_visible", False)))
 
     def _resume_project(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "恢复工程", "", f"工程 (*{'.sfeproj'})")
@@ -1466,35 +2070,19 @@ class WorkbenchWindow(QMainWindow):
         self.load_project_file(path)
 
     def load_project_file(self, path) -> None:
-        """【批次5 Phase4】恢复工程（argv 双击直开与「恢复工程…」共用）：
-        zip 单文件工程自包含原文副本——原路径失效时自动解出兜底。"""
+        """双击与软件内打开共用：原文和工作结果始终从工程自身读取。"""
         try:
-            from app.workbench.project_store import extract_source_pdf
             with self._busy("正在恢复工程"):
                 project = load_project(Path(path))
-                doc_path = Path(project.document_path) \
-                    if project.document_path else None
-                if doc_path is not None and not doc_path.exists():
-                    # 原文移位/换机：从 zip 工程解出 source 副本（§八 自包含）
-                    rescued = extract_source_pdf(
-                        Path(path), Path(path).parent / "_sfeproj_source")
-                    if rescued is not None:
-                        project.document_path = str(rescued)
-                        self.statusBar().showMessage(
-                            f"原文原路径已失效——已从工程内副本恢复：{rescued.name}",
-                            10000)
-                    else:
-                        QMessageBox.warning(
-                            self, "恢复失败",
-                            f"原文不存在：{project.document_path}\n"
-                            f"且该工程不含原文副本（旧版工程）——请把原文放回原路径后再试")
-                        return
-                self.open_document(Path(project.document_path))
-                ok, message = verify_document(project, self._document)
-            if not ok:
-                QMessageBox.warning(self, "文档变化", message)
+                cache = self._ctx.config.resolve_path(
+                    self._ctx.config.get("tasks.work_root", "tasks")) / ".project_resources"
+                internal = materialize_project_source(project, cache)
+                if not self.open_document(internal):
+                    return
             self.project = project
+            self._project_file_path = Path(path)
             self._refresh_target_list()
+            self._restore_project_view()
             self._refresh_problems()
             self.statusBar().showMessage(
                 f"工程已恢复（{len(project.targets)} 个目标，人工校核状态完整保留）")
@@ -1515,44 +2103,91 @@ class WorkbenchWindow(QMainWindow):
         return moved, deleted
 
     def _export_dialog(self) -> None:
-        directory = QFileDialog.getExistingDirectory(self, "选择导出目录（第⑩步）")
-        if not directory:
+        if not self.project.document_path:
+            QMessageBox.information(self, "导出", "请先打开文献并完成取点")
+            return
+        if not self._review_export_series():
             return
         try:
-            import shutil as _shutil
-            import time as _time
-
-            from app.io.exporter import export_workbench, preview_user_sheet
-
             self._log_correction_snapshot()
-            # 【§九-1/2】有自动修正时默认先审阅（可改可取消）；无修正不强制
             autofix_n, deleted_n = self._autofix_counts()
             require_review = bool(self._ctx.config.get(
                 "export.require_review_with_autofix", True))
             user_overrides = self._preview_export_headers() \
                 if (autofix_n or deleted_n) and require_review else {}
-            # 统一打包目录 export_<时间戳>/：xlsx + 工程 json + images/ 同处，另附整包 zip
-            bundle = Path(directory) / f"export_{_time.strftime('%Y%m%d_%H%M%S')}"
-            with self._busy("正在导出数据（表格+图+打包）"):
-                outputs = export_workbench(self.project, self._engine, bundle,
-                                           user_overrides=user_overrides)
-                zip_path = bundle.with_suffix(".zip")
-                _shutil.make_archive(str(bundle), "zip", root_dir=str(bundle))
+            if user_overrides is None:
+                return
+            if user_overrides:
+                with transaction(self.project, "export.headers.edit"):
+                    self.project.export_overrides = user_overrides
+            if not self._save_project():
+                return
+            xlsx_path = self._project_file_path.with_suffix(".xlsx")
             self.flow.set_step(10)
-            summary = "\n".join(f"{k}: {Path(str(v)).name}" for k, v in outputs.items())
-            review_line = (f"\n⚠️ 本次含 {autofix_n + deleted_n} 处自动修正"
-                           f"（其中自动删点 {deleted_n} 个），"
-                           f"逐条对账见 Corrections sheet\n"
-                           if (autofix_n or deleted_n) else "")
             QMessageBox.information(
-                self, "导出完成（统一打包）",
-                f"目录：{bundle}\n整包 ZIP：{zip_path.name}\n\n{summary}\n"
-                f"{review_line}\n"
-                "Sheet1 = 用户格式（A1/表头/长表，与人工 xlsx 同构）；"
-                "另有 5 个参考 sheet（Raw_Auto / Final_Confirmed / Corrections / Warnings / Traceability）")
-            self.statusBar().showMessage("✅ 全流程完成——所有产物在统一目录并已打 zip 包")
+                self, "保存与导出完成",
+                f"工程：{self._project_file_path}\n汇总表：{xlsx_path}\n"
+                "图表名称、图例、轴名和处理字段按本篇文献生成；"
+                "人工修正记录保留在工程中。")
+            self.statusBar().showMessage(
+                f"工程与本篇文献汇总表已保存：{xlsx_path.parent}")
         except Exception as exc:
             QMessageBox.critical(self, "导出失败", str(exc))
+
+    @tracked_action("export.series.select", "human")
+    def _review_export_series(self) -> bool:
+        """导出前由用户按系列 ID 明确决定哪些系列不进入 Sheet1。"""
+        from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox,
+                                       QScrollArea, QVBoxLayout)
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("核对导出系列")
+        dialog.setMinimumWidth(620)
+        layout = QVBoxLayout(dialog)
+        note = QLabel("默认导出全部有点系列。仅勾选明确不需要的系列；自动疑似仅供参考。")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        scroll = QScrollArea(dialog)
+        scroll.setWidgetResizable(True)
+        body = QWidget(scroll)
+        rows = QVBoxLayout(body)
+        selections = []
+        for target in self.project.targets:
+            excluded = set(target.confirmed_excluded_series_ids)
+            suspected = set(target.non_metric_series)
+            for panel in target.panels:
+                for series in panel.series:
+                    if not series.points:
+                        continue
+                    hint = "；自动疑似非目标" if series.name in suspected else ""
+                    checkbox = QCheckBox(
+                        f"排除长表｜目标 {target.target_id}｜子图 {panel.label or panel.panel_id}"
+                        f"｜{series.name}｜{len(series.points)} 点{hint}", body)
+                    checkbox.setChecked(series.series_id in excluded)
+                    rows.addWidget(checkbox)
+                    selections.append((target, series.series_id, checkbox))
+        rows.addStretch(1)
+        scroll.setWidget(body)
+        layout.addWidget(scroll)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+            parent=dialog)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return False
+        by_target = {id(target): (target, set(target.confirmed_excluded_series_ids))
+                     for target in self.project.targets}
+        for target, series_id, checkbox in selections:
+            selected = by_target[id(target)][1]
+            if checkbox.isChecked():
+                selected.add(series_id)
+            else:
+                selected.discard(series_id)
+        for target, selected in by_target.values():
+            target.confirmed_excluded_series_ids = sorted(selected)
+        return True
 
     def _preview_export_headers(self) -> dict:
         """【批次 5】导出前预览 A1/表头（LLM 产出可见可改可撤销）。
@@ -1575,7 +2210,9 @@ class WorkbenchWindow(QMainWindow):
         dialog.setMinimumWidth(720)
         layout = QVBoxLayout(dialog)
         sources = preview.get("sources") or {}
-        source_text = "；".join(f"{k}←{v}" for k, v in sources.items()) or "全部来自规则"
+        source_text = "；".join(
+            "补充信息←原文截图识别（人工修改优先）" if k == "semantic_capture"
+            else f"{k}←{v}" for k, v in sources.items()) or "全部来自规则"
         note = QLabel(
             f"A1 与表头来自图表语义结构（来源：{source_text}）。"
             "语义字段由 LLM/规则生成，数值 100% 来自轴定标换算——可直接修改后导出。")
@@ -1604,7 +2241,7 @@ class WorkbenchWindow(QMainWindow):
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         if dialog.exec() != QDialog.DialogCode.Accepted:
-            return {}
+            return None
         if skip_check.isChecked():
             try:
                 self._ctx.config.save_user_section(
@@ -1615,6 +2252,7 @@ class WorkbenchWindow(QMainWindow):
             "a1": a1_edit.text().strip() or preview["a1"],
             "header": [table.item(0, c).text().strip() if table.item(0, c) else name
                        for c, name in enumerate(preview["header"])],
+            "header_layout": preview["header_layout"],
         }
 
     def _llm_settings(self) -> None:
@@ -1622,7 +2260,7 @@ class WorkbenchWindow(QMainWindow):
 
         dialog = LLMSettingsDialog(self._ctx.config, self)
         if dialog.exec():
-            self.flow.set_mode(bool(self._ctx.config.get("llm.enabled")), self._audit)
+            self._refresh_ai_status()
 
     # ------------------------------------------------------------------ 内部
 
@@ -1694,12 +2332,21 @@ class WorkbenchWindow(QMainWindow):
     def closeEvent(self, event) -> None:  # noqa: N802
         if self.project.targets and self.project.document_path:
             answer = QMessageBox.question(
-                self, "保存工程？", "有校核中的目标，保存后下次可继续（否则人工修正将丢失）。保存？")
+                self, "保存工程？", "有校核中的目标，保存后下次可继续（否则人工修正将丢失）。保存？",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No |
+                QMessageBox.StandardButton.Cancel)
+            if answer == QMessageBox.StandardButton.Cancel:
+                event.ignore()
+                return
             if answer == QMessageBox.StandardButton.Yes:
                 try:
-                    self._save_project()
-                except Exception:
-                    pass  # 关闭路径上的保存失败不应阻塞退出
+                    if not self._save_project():
+                        event.ignore()
+                        return
+                except Exception as exc:
+                    QMessageBox.critical(self, "保存工程失败", str(exc))
+                    event.ignore()
+                    return
         if self._document is not None:
             self._document.close()
         event.accept()

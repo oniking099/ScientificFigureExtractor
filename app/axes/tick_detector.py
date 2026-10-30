@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 from ..models.schemas import BBox
@@ -72,9 +72,21 @@ def select_y_tick_items(
     if band_width is None:
         band_width = max(48.0, 0.12 * (y_max - y_min))
     candidates = []
+    ref_w = max(band_width * 4, y_max - y_min)
     for item in items:
-        if not _is_short(item, band_width * 4, y_max - y_min):
-            continue
+        # The label's font grows with the plot at higher DPI. The narrow
+        # sampling band alone is not a suitable text-size reference.
+        if not _is_short(item, ref_w, y_max - y_min):
+            # 【A04 本批】纯数字标签的 OCR bbox 常被贴轴刻度线/轴线蹭宽
+            # （实测 '0.00' 81px vs 同列 '0.12' 68px，被 0.18×plot 宽门误拒
+            # 致 Y 组缺 0 刻度）——文本可解析为数字且 <0.3×plot 宽时放行；
+            # 左带长文本词/句子仍被拒。
+            try:
+                float(item.text.strip())
+            except ValueError:
+                continue
+            if item.bbox.width >= 0.3 * ref_w:
+                continue
         cy = _item_center_y(item)
         if not (y_min - 8 <= cy <= y_max + 8):
             continue
@@ -84,7 +96,72 @@ def select_y_tick_items(
         else:
             if axis_x - 0.25 * band_width <= item.bbox.x1 <= axis_x + band_width:
                 candidates.append(item)
+    if len(candidates) >= 3:
+        from statistics import median
+
+        edge = (lambda i: i.bbox.x2) if left else (lambda i: i.bbox.x1)
+        tolerance = 0.4 * median(i.bbox.height for i in candidates)
+        columns = []
+        for item in sorted(candidates, key=edge):
+            if columns and abs(edge(item) - median(edge(i) for i in columns[-1])) <= tolerance:
+                columns[-1].append(item)
+            else:
+                columns.append([item])
+
+        def numeric_count(column):
+            return sum(parse_tick(i.text) is not None for i in column)
+
+        column = max(columns, key=lambda c: (numeric_count(c), len(c),
+                                             -abs(median(edge(i) for i in c) - axis_x)))
+        if numeric_count(column) >= 2:
+            # Keep mixed category words aligned with these labels; only reject
+            # other columns (often a rotated title), not nonnumeric text itself.
+            selected_ids = {id(i) for i in column}
+            return [i for i in candidates if id(i) in selected_ids]
     return candidates
+
+
+def exclude_boundary_reset_ticks(items: list, y_min: float, y_max: float) -> tuple[list, list]:
+    """Exclude one uniquely supported boundary reset; never invent its value.
+
+    A shared frame can carry the neighboring plot's endpoint label. Require
+    a repeated numeric endpoint, location at the frame, and a unique excellent
+    monotone model for at least four remaining labels. The caller must retain
+    the excluded observation and request review; this is not proof of ownership.
+    """
+    import numpy as np
+    from .axis_calibrator import AxisCalibrator, GOOD_FIT_NRMSE
+
+    if len(items) < 5 or any(
+            getattr(i, "source", "auto") in ("manual", "confirmed") for i in items):
+        return items, []
+    ticks = items_to_ticks(items, axis="y")
+    if len(ticks) != len(items) or any(t.kind not in ("numeric", "pow10") for t in ticks):
+        return items, []
+    ordered = sorted(zip(items, ticks), key=lambda pair: pair[1].pixel)
+    values = np.array([t.value for _, t in ordered], dtype=float)
+    if not np.all(np.isfinite(values)):
+        return items, []
+    differences = np.diff(values)
+    if np.all(differences > 0) or np.all(differences < 0):
+        return items, []
+    supported = []
+    for index in (0, len(ordered) - 1):
+        item, tick = ordered[index]
+        boundary = y_min if index == 0 else y_max
+        if abs(tick.pixel - boundary) > 0.75 * item.bbox.height:
+            continue
+        remaining = [t for j, (_, t) in enumerate(ordered) if j != index]
+        if not any(t.value == tick.value for t in remaining):
+            continue
+        model = AxisCalibrator().fit("y", remaining)
+        if (not model.broken and model.fit_error.monotonic
+                and model.fit_error.normalized_rmse <= GOOD_FIT_NRMSE):
+            supported.append(item)
+    if len(supported) != 1:
+        return items, []
+    rejected = supported[0]
+    return [i for i in items if i is not rejected], [rejected]
 
 
 def items_to_ticks(items: list, *, axis: str) -> list[Tick]:
@@ -106,6 +183,23 @@ def items_to_ticks(items: list, *, axis: str) -> list[Tick]:
                      value=float("nan"), kind="category",
                      confidence=getattr(item, "confidence", 0.9) * 0.8, bbox=item.bbox)
             )
+    if axis == "y" and sum(1 for t in ticks if t.kind == "numeric") >= 3:
+        import re as _re
+
+        _cross = _re.compile(
+            r"^[tT|+/\-]\s*([+-]?\d+\.?\d*)$|^([+-]?\d+\.?\d*)\s*[tT|+/\-]$")
+        rebuilt: list[Tick] = []
+        for t in ticks:
+            if t.kind == "category":
+                m = _cross.match((t.raw_text or t.text or "").strip())
+                if m:
+                    parsed = parse_tick(m.group(1) or m.group(2))
+                    if parsed:
+                        kind, val, norm = parsed
+                        rebuilt.append(replace(t, text=norm, value=val, kind=kind))
+                        continue
+            rebuilt.append(t)
+        ticks = rebuilt
     return _normalize_pow10_run(ticks)
 
 
@@ -136,33 +230,20 @@ def _normalize_pow10_run(ticks: list[Tick]) -> list[Tick]:
     gaps = [b - a for a, b in zip(pixels, pixels[1:])]
     if min(gaps, default=0) < 4 or (max(gaps) - min(gaps)) > max(3.0, 0.25 * min(gaps)):
         return ticks  # 像素非等距（非同一 log 轴刻度行）
-    # 【V4 修复】Tick 是 frozen 数据类——重建对象代替直接赋值
-    # （与 engine:2007 同类 bug，深度审计补扫到此处）
+    # frozen Tick 仅替换语义字段，保留 bbox 及子类的来源等扩展字段。
     replaced = []
     exp_map = {id(t): e for t, e in zip(order, exps)}
     for t in ticks:
         e = exp_map.get(id(t))
         if e is not None:
-            replaced.append(type(t)(
-                pixel=t.pixel, value=float(10 ** e),
+            replaced.append(replace(
+                t, value=float(10 ** e),
                 raw_text=f"10^{e}", text=f"10^{e}",
                 kind="pow10",
-                confidence=min(t.confidence, 0.85),
-                **{k: v for k, v in _tick_extra(t) if k not in
-                   ("pixel", "value", "raw_text", "text", "kind", "confidence")}))
+                confidence=min(t.confidence, 0.85)))
         else:
             replaced.append(t)
     return replaced
-
-
-def _tick_extra(t):
-    """安全取出 frozen Tick 的非核心字段（子类扩展字段透传）。"""
-    import dataclasses
-    if dataclasses.is_dataclass(t):
-        return {f.name: getattr(t, f.name) for f in dataclasses.fields(t)
-                if f.name not in ("pixel", "value", "raw_text", "text",
-                                   "kind", "confidence")}
-    return []
 
 
 def merge_multilevel_time_ticks(ticks: list[Tick]) -> list[Tick]:

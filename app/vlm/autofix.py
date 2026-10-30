@@ -11,10 +11,11 @@
 from __future__ import annotations
 
 import time
+import math
+from collections import Counter
 from typing import Optional, Callable
 
 from ..core.logger import get_logger
-from ..debug.overlay_renderer import draw_points
 from ..markers.snap import snap_to_ink
 from ..workbench.crop_isolation import manual_locked
 from .prompt_render import render_p2, render_p5
@@ -45,12 +46,25 @@ def _evidence_class(verdict: str) -> Optional[str]:
     return EVIDENCE_CLASSES.get(str(verdict or "").strip().lower())
 
 
+def _review_status(panel, state, reviewed, total, message):
+    previous = next((w for w in panel.warnings if w.get('code') == 'VLM_REVIEW_STATUS'), None)
+    attempts = list(previous.get('attempts', [])) if previous else []
+    if previous:
+        attempts.append({k: v for k, v in previous.items() if k != 'attempts'})
+    panel.warnings[:] = [w for w in panel.warnings if w.get('code') != 'VLM_REVIEW_STATUS']
+    panel.warnings.append({'code': 'VLM_REVIEW_STATUS',
+        'level': 'INFO' if state == 'complete' else 'WARNING',
+        'state': state, 'reviewed': reviewed, 'total': total, 'message': message,
+        'scope': '原图对象形态与数量；不包含数值、定标和误差准确性验收',
+        'timestamp': time.time(), 'attempts': attempts})
+
+
 def verify_panel(target, panel, engine, llm_cfg: dict,
                  project_cache: dict,
                  deadline: Optional[float] = None,
                  progress_cb: Optional[Callable[[str], None]] = None
                  ) -> list[dict]:
-    """P5 判别：编号圈叠加图 → 可疑点列表 [{point, verdict, reason}]。
+    """P5 判别：无遮挡原图 + 坐标清单 → 可疑点列表。
 
     自动点 only（人工锁定跳过）；回显校验（ref+x+y 三对齐）不过的判弃。
     【A8 修复】deadline（time.monotonic 绝对时刻）：每批判别前检查，超时
@@ -63,18 +77,28 @@ def verify_panel(target, panel, engine, llm_cfg: dict,
               if not manual_locked(p)]
     points = [p for _s, p in pairs]
     if not points:
+        _review_status(panel, 'skipped', 0, 0, '没有可自动复核的对象')
         return []
     image = engine.get_analysis_image(target)
     if image is None:
+        _review_status(panel, 'failed', 0, len(points), '对象复核未完成：原图不可用')
         return []
     pc = PanelCrop(panel, image.shape)
     crop = pc.crop(image)
     if crop.size < 400:
+        _review_status(panel, 'failed', 0, len(points), '对象复核未完成：图像区域过小')
         return []
     by_point = {p.point_id: s for s, p in pairs}
     suspects: list[dict] = []
     total_batches = (len(points) + VERIFY_BATCH - 1) // VERIFY_BATCH
     budget_hit = False
+    reviewed = 0
+    complete = True
+    total_objects = sum(len(s.points) for s in panel.series)
+    total_series = sum(bool(s.points) for s in panel.series)
+    valid_verdicts = {'data_marker', 'data_bar', 'data_line', 'legend_icon',
+        'axis_tick_mark', 'text', 'line_artifact', 'grid_intersection', 'uncertain'} | set(EVIDENCE_CLASSES)
+    png = to_png(crop)
     for bi, start in enumerate(range(0, len(points), VERIFY_BATCH), 1):
         if deadline is not None and time.monotonic() > deadline:
             budget_hit = True
@@ -83,30 +107,40 @@ def verify_panel(target, panel, engine, llm_cfg: dict,
             progress_cb(f"正在验证数据点（第 {bi}/{total_batches} 批）…")
         batch = points[start:start + VERIFY_BATCH]
         objects = []
-        px_list = []
+        metadata = {}
         for i, p in enumerate(batch, 1):
             nx, ny = pc.px_to_norm(p.pixel_x, p.pixel_y)
             objects.append((i, nx, ny))
-            px_list.append((p.pixel_x - pc.x1, p.pixel_y - pc.y1))
-        overlay = draw_points(crop.copy(), px_list, color=(20, 160, 20),
-                              radius=16, labels=[str(i) for i in range(1, len(batch) + 1)])
-        xml, version = render_p5("point_validity", objects, series=None)
-        data = vlm_call("P5-verify", xml, version, to_png(overlay), llm_cfg,
+            metadata[i] = {'kind': p.extra.get('layer', 'marker'),
+                           'series_index': panel.series.index(by_point[p.point_id]) + 1}
+        xml, version = render_p5("point_validity", objects, series=None, object_metadata=metadata)
+        data = vlm_call("P5-verify", xml, version, png, llm_cfg,
                         project_cache=project_cache, thinking="enabled",
                         meta={"exp": "verify"})
         judgments = (data or {}).get("judgments") if isinstance(data, dict) else None
         if not isinstance(judgments, list):
+            complete = False
             continue    # 本批判别失败 → 降级不动
+        inventory = data.get('inventory') or {}
+        complete = complete and (data.get('scope_complete') is True
+            and isinstance(inventory, dict)
+            and inventory.get('data_object_count') == total_objects
+            and inventory.get('series_count') == total_series
+            and not data.get('uncertain_regions') and not data.get('missing_note'))
         index = {i: p for i, p in enumerate(batch, 1)}
+        refs = Counter(j.get('ref') for j in judgments
+                       if isinstance(j, dict) and type(j.get('ref')) is int)
+        reviewed_refs = set()
         for j in judgments:
             if not isinstance(j, dict):
                 continue
-            try:
-                ref = int(j.get("ref", -1))
-            except (TypeError, ValueError):
+            ref = j.get('ref')
+            if type(ref) is not int:
+                complete = False
                 continue
             point = index.get(ref)
-            if point is None:
+            if point is None or refs[ref] != 1:
+                complete = False
                 continue
             # 回显三对齐：x/y 与输入一致（±0.01）才采信
             obj = next((o for o in objects if o[0] == ref), None)
@@ -114,18 +148,30 @@ def verify_panel(target, panel, engine, llm_cfg: dict,
                 jx, jy = float(j.get("x")), float(j.get("y"))
             except (TypeError, ValueError):
                 continue
-            if obj and (abs(jx - obj[1]) > 0.01 or abs(jy - obj[2]) > 0.01):
+            if not math.isfinite(jx) or not math.isfinite(jy) or (obj and (abs(jx - obj[1]) > 0.01 or abs(jy - obj[2]) > 0.01)):
                 continue
             verdict = str(j.get("verdict", ""))
-            if verdict and verdict != "data_marker":
+            if verdict not in valid_verdicts:
+                continue
+            reviewed_refs.add(ref)
+            if j.get('confident') is not True or verdict == 'uncertain':
+                complete = False
+            if verdict not in ('data_marker', 'data_bar', 'data_line'):
                 suspects.append({"point": point, "verdict": verdict,
                                  "reason": str(j.get("reason", ""))[:80],
                                  "series": by_point.get(point.point_id)})
+        reviewed += len(reviewed_refs)
+        if reviewed_refs != set(index) or len(judgments) != len(batch):
+            complete = False
     if budget_hit:
         panel.warnings.append({
             "code": "VLM_VERIFY_BUDGET", "level": "WARNING",
             "message": f"数据点验证在 {total_batches} 批中完成 {bi - 1} 批后"
                        f"因时间预算跳过（剩余点未验证——可用「VLM 补点」手动触发）"})
+    complete = complete and not budget_hit and reviewed == len(points)
+    _review_status(panel, 'complete' if complete else ('partial' if reviewed else 'failed'),
+                   reviewed, len(points),
+                   f"对象复核{'完成' if complete else '未完成'}：{reviewed}/{len(points)}；仅核对形态与数量")
     return suspects
 
 
@@ -176,7 +222,8 @@ def autofix_panel(target, panel, engine, llm_cfg: dict,
     suspects = verify_panel(target, panel, engine, llm_cfg, project_cache,
                             deadline=deadline, progress_cb=progress_cb)
     if not suspects:
-        return None
+        status = next((w for w in panel.warnings if w.get('code') == 'VLM_REVIEW_STATUS'), {})
+        return status.get('message')
     image = engine.get_analysis_image(target)
     if image is None:
         return None
@@ -191,7 +238,7 @@ def autofix_panel(target, panel, engine, llm_cfg: dict,
             cross_ids = None      # 验证模型失败=单票，只标不删
     pc = PanelCrop(panel, image.shape)
     limit = max(MOVE_LIMIT_MIN_PX, MOVE_LIMIT_RATIO * pc.width_px())
-    moved = suggested = deleted = 0
+    moved = suggested = deleted = bar_review = 0
     import datetime as _dt
     for s in suspects[:MAX_FIX_PER_PANEL]:
         if deadline is not None and time.monotonic() > deadline:
@@ -202,6 +249,12 @@ def autofix_panel(target, panel, engine, llm_cfg: dict,
                            f"{len(suspects[:MAX_FIX_PER_PANEL])}）"})
             break
         point = s["point"]
+        if point.extra.get('layer') == 'bar' or point.extra.get('bar_bbox'):
+            from ..workbench.models import ReviewState
+            point.review_state = ReviewState.FORCED_REVIEW
+            point.extra['vlm_bar_review'] = {'verdict': s['verdict'], 'reason': s['reason']}
+            bar_review += 1
+            continue
         cand = _relocate(image, pc, point.pixel_x, point.pixel_y,
                          llm_cfg, project_cache)
         snap = snap_to_ink(image, *cand, radius=26) if cand else None
@@ -263,9 +316,12 @@ def autofix_panel(target, panel, engine, llm_cfg: dict,
             "code": "VLM_SUGGEST_DELETE", "level": "WARNING",
             "message": f"VLM 建议删除 {suggested} 个点（证据不齐/单票/未配验证"
                        f"模型——仅标记不删，人工可在取点页核后删）"})
-    if not moved and not suggested and not deleted:
+    if bar_review:
+        panel.warnings.append({'code': 'VLM_BAR_REVIEW', 'level': 'WARNING',
+                               'message': f'{bar_review} 根柱需人工核对，柱顶及误差端点已保留'})
+    if not moved and not suggested and not deleted and not bar_review:
         return None
-    return f"VLM 修正：挪点 {moved}、自动删 {deleted}、建议删 {suggested}"
+    return f"VLM 修正：挪点 {moved}、自动删 {deleted}、建议删 {suggested}、柱待核对 {bar_review}"
 
 
 def autofix_target(target, engine, llm_cfg: dict,

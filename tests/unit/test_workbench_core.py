@@ -98,8 +98,12 @@ def test_crop_transform_roundtrip():
     assert (x_pt, y_pt) == pytest.approx((200.5, 150.25), abs=1e-6)
 
 
-def test_model_serialization_roundtrip():
-    project = WorkbenchProject(document_path="a.pdf", mode="SEMI_AUTO")
+def test_model_serialization_roundtrip(tmp_path):
+    pdf = tmp_path / "a.pdf"
+    with fitz.open() as document:
+        document.new_page()
+        document.save(pdf)
+    project = WorkbenchProject(document_path=str(pdf), mode="SEMI_AUTO")
     target = ExtractionTarget(page_no=7, bbox_pt=(1, 2, 3, 4), kind="chart",
                               selection_method="MANUAL", analysis_dpi=300)
     panel = Panel(label="a", bbox_analysis=(0, 0, 100, 80))

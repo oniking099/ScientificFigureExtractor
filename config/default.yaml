@@ -48,8 +48,8 @@ charts:
   marker_roi_padding_factor: 1.5
 
 llm:
-  # LLM 可选；enabled: false 时全部语义功能优雅降级，基础流程不受影响
-  enabled: false
+  # LLM 与 VLM 共用本开关，默认开启；凭据未配置时明确提示，基础流程仍可用。
+  enabled: true
   base_url: ""
   api_key: ""
   model: ""

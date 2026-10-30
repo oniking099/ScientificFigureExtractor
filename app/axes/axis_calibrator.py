@@ -22,7 +22,8 @@ TWO_TICK_CONF_CAP = 0.7
 
 
 class AxisCalibrator:
-    def fit(self, axis: str, ticks: list[Tick]) -> AxisModel:
+    def fit(self, axis: str, ticks: list[Tick], *,
+            robust_geometry: bool = False) -> AxisModel:
         # 只丢弃"数值语义但值缺失"的废刻度；category 的 NaN 由类别分支赋索引
         ticks = [t for t in ticks if not (t.kind == "numeric" and np.isnan(t.value))]
         if not ticks:
@@ -37,13 +38,22 @@ class AxisCalibrator:
         pixels = np.array([t.pixel for t in ticks], dtype=float)
         values = np.array([t.value for t in ticks], dtype=float)
 
-        numeric_like = {"numeric", "month", "quarter", "ordinal"}  # 值本身即数值语义
+        numeric_like = {"numeric", "pow10", "month", "quarter", "ordinal"}  # 值本身即数值语义
         time_kinds = {"full-date", "year"}
         if kinds & time_kinds and np.all(values > 10 ** 8):
             # 完整日期/年份刻度（timestamp 量级）→ datetime 直线拟合优先
             candidate = self._fit_transform(model, pixels, values, "timestamp", AxisType.DATETIME)
             if candidate is not None and candidate.fit_error.normalized_rmse <= GOOD_FIT_NRMSE:
                 candidate.confidence = self._confidence(candidate, n)
+                return candidate
+
+        # 连读归一后的 10^n 已有对数语义；两刻度也必须保留 log10 换算。
+        if not (kinds - numeric_like) and sum(t.kind == "pow10" for t in ticks) >= 2:
+            candidate = self._fit_transform(model, pixels, values, "log10", AxisType.LOG10)
+            if candidate is not None:
+                candidate.confidence = self._confidence(candidate, n)
+                if n == 2:
+                    candidate.confidence = min(candidate.confidence, TWO_TICK_CONF_CAP)
                 return candidate
 
         if kinds - numeric_like:
@@ -93,6 +103,15 @@ class AxisCalibrator:
             if broken is not None:
                 return broken
 
+        # Auto OCR often centers the first/last label a few pixels away from
+        # the actual tick mark. For an otherwise regular numeric axis, a
+        # median-slope fit prevents those edge boxes from biasing all values.
+        # Manual refits retain ordinary least squares (the default above).
+        if robust_geometry and best.axis_type == AxisType.LINEAR:
+            robust = self._fit_regular_robust(model, pixels, values)
+            if robust is not None:
+                best = robust
+
         best.confidence = self._confidence(best, n)
         return best
 
@@ -111,6 +130,41 @@ class AxisCalibrator:
         diffs = np.diff(values)
         monotonic = bool(np.all(diffs > 0) or np.all(diffs < 0))
         return float(a), float(b), FitError(r2=r2, rmse=rmse, normalized_rmse=rmse / value_range, monotonic=monotonic)
+
+    @staticmethod
+    def _fit_regular_robust(base: AxisModel, pixels: np.ndarray,
+                            values: np.ndarray) -> Optional[AxisModel]:
+        if len(pixels) < 5:
+            return None
+        pixel_gaps = np.diff(pixels)
+        value_steps = np.diff(values)
+        median_gap = float(np.median(pixel_gaps))
+        median_step = float(np.median(value_steps))
+        if median_gap <= 0 or abs(median_step) < 1e-12:
+            return None
+        # Both guards are dimensionless; irregular/broken axes keep the
+        # ordinary or segmented fit selected above.
+        if (float(np.ptp(pixel_gaps)) > 0.08 * median_gap
+                or float(np.max(np.abs(value_steps - median_step)))
+                > 0.001 * abs(median_step)):
+            return None
+        slopes = [(values[j] - values[i]) / (pixels[j] - pixels[i])
+                  for i in range(len(pixels)) for j in range(i + 1, len(pixels))]
+        a = float(np.median(slopes))
+        b = float(np.median(values - a * pixels))
+        residuals = values - (a * pixels + b)
+        ss_res = float(np.sum(residuals ** 2))
+        ss_tot = float(np.sum((values - values.mean()) ** 2))
+        rmse = float(np.sqrt(np.mean(residuals ** 2)))
+        err = FitError(
+            r2=1.0 - ss_res / ss_tot if ss_tot > 1e-12 else 1.0,
+            rmse=rmse,
+            normalized_rmse=rmse / float(np.ptp(values)),
+            monotonic=bool(np.all(value_steps > 0) or np.all(value_steps < 0)),
+        )
+        return AxisModel(axis=base.axis, axis_type=AxisType.LINEAR,
+                         transform="linear", a=a, b=b, ticks=base.ticks,
+                         fit_error=err)
 
     def _fit_transform(self, base: AxisModel, pixels, values, transform: str, axis_type: str) -> Optional[AxisModel]:
         if transform == "log10":
@@ -170,6 +224,12 @@ class AxisCalibrator:
 
     def _try_broken(self, model, pixels, values) -> Optional[AxisModel]:
         """broken axis：找断点使两段拟合都极好。"""
+        # A break may skip a value interval, but cannot reverse direction.
+        # Conflicting labels must remain visible for review, not be made into
+        # two perfect fits with a fabricated monotonic=True result.
+        differences = np.diff(values)
+        if not (np.all(differences > 0) or np.all(differences < 0)):
+            return None
         n = len(pixels)
         best_split, best_err = None, None
         for split in range(2, n - 2):

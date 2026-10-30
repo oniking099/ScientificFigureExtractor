@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 from pathlib import Path as _Path
@@ -17,7 +17,8 @@ import numpy as np
 
 from ..axes.axis_detector import AxisDetector
 from ..axes.axis_model import AxisType
-from ..axes.tick_detector import items_to_ticks, merge_multilevel_time_ticks, select_y_tick_items
+from ..axes.tick_detector import (exclude_boundary_reset_ticks, items_to_ticks,
+                                  merge_multilevel_time_ticks, select_y_tick_items)
 from ..charts.line_chart_parser import LineChartParser
 from ..core.logger import get_logger
 from ..detection.page_analyzer import PageAnalyzer
@@ -89,6 +90,68 @@ class WorkbenchEngine:
             target.figure_no = entry.figure_no
             target.caption = entry.text
 
+    def initialize_manual_target(self, target: ExtractionTarget) -> ExtractionTarget:
+        """Create empty editable structure without OCR, inference or numeric data."""
+        if target.extraction_mode != "manual" or target.kind != "chart":
+            raise ValueError("请选择新的人工取点目标；已有自动目标不能在此转换")
+        if target.panels or target.table_cells:
+            raise ValueError("目标已有内容，请继续编辑或重新框选，不能覆盖初始化")
+        image = self.get_analysis_image(target)
+        if image is None:
+            raise ValueError("目标无图像，请返回原文重新框选")
+        height, width = image.shape[:2]
+        self.add_manual_panel(target, (0, 0, width, height), "a")
+        return target
+
+    def _manual_panel_bounds(self, target: ExtractionTarget, bounds) -> tuple:
+        if target.extraction_mode != "manual" or target.kind != "chart":
+            raise ValueError("只有人工取点目标可以直接编辑子图范围")
+        image = self.get_analysis_image(target)
+        if image is None:
+            raise ValueError("目标无图像，无法确定子图范围，请重新框选")
+        try:
+            box = tuple(float(value) for value in bounds)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("子图范围必须是四个有效坐标") from exc
+        height, width = image.shape[:2]
+        if (len(box) != 4 or not all(np.isfinite(value) for value in box)
+                or not 0 <= box[0] < box[2] <= width
+                or not 0 <= box[1] < box[3] <= height):
+            raise ValueError("子图范围无效或超出框选图像，请重新框选子图")
+        return box
+
+    def add_manual_panel(self, target: ExtractionTarget, bbox_analysis,
+                         label: str) -> Panel:
+        """Add geometry in the target's existing image frame; never infer axes."""
+        box = self._manual_panel_bounds(target, bbox_analysis)
+        x_group = AxisGroup(role="x", side="bottom", manual_model_type="linear")
+        y_group = AxisGroup(role="y", side="left", manual_model_type="linear")
+        panel = Panel(label=label.strip() or str(len(target.panels) + 1),
+                      bbox_analysis=box, isolation_bbox=box, plot_bbox_analysis=box,
+                      axis_groups=[x_group, y_group],
+                      series=[Series(name="系列 1", axis_group_id=y_group.group_id)])
+        target.panels.append(panel)
+        return panel
+
+    def update_manual_panel_bounds(self, target: ExtractionTarget, panel: Panel,
+                                   bbox_analysis) -> None:
+        """Change geometry in place; retain every calibration and point record."""
+        if not any(item is panel for item in target.panels):
+            raise ValueError("子图不属于当前目标，无法修改范围")
+        box = self._manual_panel_bounds(target, bbox_analysis)
+        outside = [point.point_id for series in panel.series for point in series.points
+                   if not (box[0] <= point.pixel_x <= box[2]
+                           and box[1] <= point.pixel_y <= box[3])]
+        panel.bbox_analysis = panel.isolation_bbox = panel.plot_bbox_analysis = box
+        panel.warnings = [warning for warning in panel.warnings
+                          if warning.get("code") != "MANUAL_POINTS_OUTSIDE_PANEL"]
+        if outside:
+            panel.warnings.append({
+                "code": "MANUAL_POINTS_OUTSIDE_PANEL", "level": "WARNING",
+                "message": f"新子图范围外有 {len(outside)} 个点，数据已保留，请核对范围或点归属",
+                "point_ids": outside,
+            })
+
     # ------------------------------------------------------------------ 目标入口 B：自动发现
 
     def auto_discover(self, page_no: int) -> list[ExtractionTarget]:
@@ -142,6 +205,8 @@ class WorkbenchEngine:
         layout}——布局方向语义（用户钦点方案），供切分/共享轴继承方向决策；
         同样只注入生效。
         """
+        if target.extraction_mode == "manual":
+            return target
         self._semantic_filter = semantic_filter
         self._layout_hint = layout_hint
         image = self._build_analysis_image(target)
@@ -154,6 +219,12 @@ class WorkbenchEngine:
         ocr_result = self._ocr_page(image, target.page_no)
 
         items = _items_to_text(ocr_result)
+        # 显式语义预处理也必须覆盖全局词源：panel 标题和共享标签均消费它。
+        if semantic_filter is not None and items:
+            try:
+                items = semantic_filter(items)
+            except Exception:
+                logger.exception("全局词语义预处理失败——保持原词")
         axis_detection = self._axis_detector.detect(image, items, BBox(0, 0, image.shape[1], image.shape[0]))
         # 【M4-7】标签网格证据（提前计算，双消费：①轴检失败时不早退；
         # ②柱布局直通豁免——柱图防误切直通会挡住多子图柱图的标签切分，
@@ -170,13 +241,16 @@ class WorkbenchEngine:
         # 【位图多子图证据】框内 ≥2 张大嵌入位图（提前算：早退判断+柱保护
         # 让位共用——Bhatia p5 型位图条带布局的切分铁证）
         _bitmap_multi = bool(self._large_bitmap_rects(target))
+        from ..v3.panel_seg import independent_xy_frames
+        independent_frames = (independent_xy_frames(image, items)
+                              if not getattr(target, "no_split", False) else [])
 
         if axis_detection.x_axis_y is None:
             # 【M4-2】多子图整图框选时轴检测常失败（共享轴只在底行/左列，
             # 整图无通长 X 轴线）——此前直接单 panel 早退，r3x3 档全灭的
             # 真根因。panel 标签网格证据（(a)(b)(c)…）存在时继续走切分
             # 流程（切出的子图各自局部建轴），无标签才维持早退。
-            if not has_label_grid and not _bitmap_multi:
+            if not has_label_grid and not _bitmap_multi and not independent_frames:
                 target.panels = [Panel(label="main", bbox_analysis=(0, 0, image.shape[1], image.shape[0]))]
                 target.panels[0].warnings.append({"code": "AXIS_NOT_FOUND", "level": "WARNING",
                                                   "message": "未检测到坐标轴（可人工框选更精确区域重试）"})
@@ -184,6 +258,7 @@ class WorkbenchEngine:
 
         # Panel：先尝试子图切割；单图则整幅为一个 panel
         region_full = BBox(0, 0, image.shape[1], image.shape[0])
+        graphic_regions = self._pdf_graphic_regions(target)
         sub_regions = [region_full]
         _bitmap_regions: list = []   # 位图矩形切分区（这些 panel 是真子图）
         # 【位图矩形切分】出版商常把多子图各自嵌成一张位图（Bhatia p5 型：
@@ -234,8 +309,39 @@ class WorkbenchEngine:
         except Exception:
             _bar_struct = False
         _is_bar_like = self._count_vector_bars(target) >= 3 or _bar_struct
-        bar_layout = (_is_bar_like and not has_label_grid and not _bitmap_multi)             or getattr(target, "no_split", False)
-        if bar_layout:
+        # Native row junctions retain the complete data rows and their labels.
+        # Whitespace can split those labels into a separate band at higher DPI.
+        # Explicit single-panel selections, bitmap rectangles and label grids
+        # keep their existing priority over this geometric evidence.
+        native_grid = None
+        if (len(sub_regions) <= 1 and not has_label_grid
+                and not getattr(target, "no_split", False)):
+            native_grid = self._split_pdf_grid_by_spines(target, image)
+        bar_layout = (_is_bar_like and not has_label_grid and not _bitmap_multi
+                      and native_grid is None and not independent_frames) or getattr(target, "no_split", False)
+        independent_regions_used = False
+        if independent_frames and len(sub_regions) <= 1 and not native_grid and not has_label_grid:
+            stacked = independent_frames[1].y1 > independent_frames[0].y2
+            cuts = [0.0]
+            for a, b in zip(independent_frames, independent_frames[1:]):
+                if stacked:
+                    # Each complete X-label row belongs to the preceding plot.
+                    labels_bottom = [i.bbox.y2 for i in items if a.y2 <= i.bbox.y1
+                                     and i.bbox.y2 < b.y1 and a.x1 <= i.bbox.center.x <= a.x2
+                                     and i.bbox.y1 <= a.y2+.12*a.height]
+                    bottom = max(labels_bottom, default=a.y2)
+                    cuts.append(float(int((bottom+b.y1)/2)))
+                    continue
+                # Leave the next plot's title and Y labels with that coordinate system.
+                labels_left = [i.bbox.x1 for i in items if a.x2 < i.bbox.x1 < b.x1]
+                next_left = min(labels_left, default=b.x1-.04*image.shape[1])
+                cuts.append(float(int((a.x2+max(a.x2,next_left))/2)))
+            cuts.append(float(image.shape[0] if stacked else image.shape[1]))
+            sub_regions = ([BBox(0,top,image.shape[1],bottom) for top,bottom in zip(cuts,cuts[1:])]
+                           if stacked else [BBox(left,0,right,image.shape[0]) for left,right in zip(cuts,cuts[1:])])
+            grid_used = True
+            independent_regions_used = True
+        elif bar_layout:
             sub_regions = [region_full]
             grid_used = True   # 跳过下方 grid 与列切分
         elif _is_bar_like and has_label_grid:
@@ -251,10 +357,14 @@ class WorkbenchEngine:
             except Exception:
                 sub_regions = [region_full]
                 grid_used = True
+        elif native_grid:
+            sub_regions = native_grid
+            grid_used = True
         elif len(sub_regions) <= 1:
             # 【位图矩形切分】已在上方出区时不重切（else 无条件覆盖曾把
             # 位图 2 区打回单区——Bhatia 实测三连覆盖坑）
-            sub_regions = split_panels_by_whitespace(image, region_full)
+            sub_regions = split_panels_by_whitespace(
+                image, region_full, graphic_regions=graphic_regions)
             grid_used = False
         # 【V3-M4 复接（带轴重复校验）】兜底位：旧链 whitespace/grid 切分
         # 失败（单区）且非柱布局时启用结构化分割（轴线+密度+**刻度标签
@@ -278,7 +388,7 @@ class WorkbenchEngine:
             except Exception:
                 logger.exception("V3 结构化分割失败，回退空白切分")
         # 【历史】初版无校验的回滚记录见 v3/panel_seg.py 头注与记忆
-        if len(sub_regions) == 1:
+        if len(sub_regions) == 1 and not getattr(target, "no_split", False):
             # 【P3】连续共享轴网格：行间无空白谷、空白切分切不动时，按行/列
             # 脊线切网格（Chaudhary 3×3、Lyu 共享轴型）
             grid = _split_grid_by_spines(image, region_full)
@@ -291,7 +401,8 @@ class WorkbenchEngine:
             for band in sub_regions:
                 refined.extend(_split_columns_by_spines(image, band))
             sub_regions = refined or sub_regions
-        panels = self._analyze_regions(image, items, sub_regions, axis_detection, labels, target)
+        frame_args = {"plot_frames": independent_frames} if independent_regions_used else {}
+        panels = self._analyze_regions(image, items, sub_regions, axis_detection, labels, target, **frame_args)
         # 【切分纪律】有几个子图就几个 panel：先剔除图例行/空白带碎片
         # （无点且所有轴组 0 刻度），再跑共享轴继承——顺序不能反（先继承
         # 会给碎片灌入刻度，碎片就滤不掉了）
@@ -300,11 +411,25 @@ class WorkbenchEngine:
         # 【P3/P6】共享轴网格继承：同列 X（标签在底行/中缝）+ 同行 Y（标签
         # 在首列）；继承成功且尚无点的 panel 立即重跑取点
         panels = self._inherit_and_refill(target, panels, image)
+        if independent_regions_used and target.chart_type == "bar":
+            from .bitmap_semantics import shared_external_bar_legend
+            styles = shared_external_bar_legend(image, items, independent_frames)
+            for panel in panels:
+                for series in panel.series:
+                    if series.color_bgr is None:
+                        continue
+                    matches = [s for s in styles if np.linalg.norm(np.array(s['color'])-series.color_bgr) < 45]
+                    if len(matches) == 1:
+                        series.name = matches[0]['name']
+                if styles:
+                    panel.warnings.append({"code":"SHARED_BAR_LEGEND", "level":"INFO",
+                                           "message":"系列名由全图外侧图例色块匹配", "evidence":styles})
         if not bar_layout and not any(s.points for p in panels for s in p.series):
             # 升级重试：单面板/标签切割无点 → 全谷切割（3+ 纵向堆叠子图等）
             from ..charts.multipanel_parser import split_panels_by_all_valleys
 
-            alt_regions = split_panels_by_all_valleys(image, region_full)
+            alt_regions = split_panels_by_all_valleys(
+                image, region_full, graphic_regions=graphic_regions)
             if len(alt_regions) > len(sub_regions):
                 alt_panels = self._analyze_regions(image, items, alt_regions, axis_detection, [], target)
                 if any(s.points for p in alt_panels for s in p.series):
@@ -350,17 +475,95 @@ class WorkbenchEngine:
 
         return [p for p in panels if not is_fragment(p)]
 
+    def _resolve_boundary_ticks(self, panels: list[Panel]) -> None:
+        """Resolve a duplicated row-boundary tick only with a valid owning axis."""
+        from .recalc import validate_axis_group
+        from .crop_isolation import manual_locked
+
+        for panel in sorted(panels, key=lambda p: p.bbox_analysis[1]):
+            box = panel.plot_bbox_analysis
+            if box is None:
+                continue
+            for group in panel.axis_groups:
+                if (group.role != 'y' or group.model_type != 'linear'
+                        or group.manual_model_type or len(group.ticks) < 4
+                        or group.review_state in (ReviewState.CONFIRMED, ReviewState.MANUAL_CORRECTED)
+                        or any(t.source not in ('auto', 'v3-labels') for t in group.ticks)
+                        or validate_axis_group(group)[0]):
+                    continue
+                ticks = sorted(group.ticks, key=lambda t: t.pixel)
+                first = ticks[0]
+                tolerance = max(1., .015 * (box[3] - box[1]))
+                if abs(first.pixel - box[1]) > tolerance:
+                    continue
+                owners = []
+                for other in panels:
+                    ob = other.plot_bbox_analysis
+                    og = other.group('y', group.side)
+                    if other is panel or ob is None or og is None or not validate_axis_group(og)[0]:
+                        continue
+                    overlap = max(0., min(box[2], ob[2]) - max(box[0], ob[0]))
+                    if (overlap < .8 * min(box[2]-box[0], ob[2]-ob[0])
+                            or abs(ob[3] - box[1]) > tolerance):
+                        continue
+                    if any(abs(t.pixel-first.pixel) <= tolerance and t.value == first.value
+                           and abs(t.pixel-ob[3]) <= tolerance for t in og.ticks):
+                        owners.append(other)
+                if len(owners) != 1:
+                    continue
+                candidate = AxisGroup.from_dict(group.to_dict())
+                candidate.ticks = ticks[1:]
+                self.recalc.refit_axis_group(candidate, force_type='linear', robust_geometry=False)
+                if not validate_axis_group(candidate)[0]:
+                    continue
+                group.ticks = candidate.ticks
+                group.model_params = candidate.model_params
+                group.fit_error = candidate.fit_error
+                group.confidence = candidate.confidence
+                group.review_state = ReviewState.PENDING
+                panel.warnings.append({
+                    'code': 'BOUNDARY_TICK_OWNERSHIP', 'level': 'INFO',
+                    'message': '已排除属于上一子图的重复边界刻度，原始观测已保留',
+                    'axis_group_id': group.group_id, 'excluded_tick': first.to_dict(),
+                    'owner_panel_id': owners[0].panel_id})
+                for series in panel.series:
+                    if series.axis_group_id != group.group_id:
+                        continue
+                    for point in series.points:
+                        if not manual_locked(point):
+                            self.recalc.recompute_point(point, panel.group('x'), group)
+
     def _inherit_and_refill(self, target, panels, image) -> list:
         """共享轴继承（X 同列优先下方 / Y 同行优先左方）+ 继承后无点 panel
         立即重跑取点。继承并重取后仍无任何数据点的 panel（框进来的正文/
         数值文字块——无坐标轴无数据图元）剔除并留痕：有几个子图就几个
         panel；真子图继承轴后重取即得数据，不会被误删。"""
+        self._resolve_boundary_ticks(panels)
+        groups_before = {p.panel_id: {g.group_id for g in p.axis_groups} for p in panels}
         inherited = self._inherit_shared_axis(target, panels, "x")
         inherited += self._inherit_shared_axis(target, panels, "y")
         if inherited and image is not None:
             for panel in panels:
                 if not any(s.points for s in panel.series):
                     self._reextract_panel(target, panel, image)
+                elif any(g.group_id not in groups_before[panel.panel_id] for g in panel.axis_groups):
+                    # Native PDF objects can be found before a shared axis is
+                    # available. New calibration must populate their values.
+                    from .crop_isolation import manual_locked
+                    x_group = panel.group("x")
+                    y_group = panel.group("y", "left") or panel.group("y")
+                    group_ids = {g.group_id for g in panel.axis_groups}
+                    for series in panel.series:
+                        if series.review_state in (ReviewState.MANUAL_CORRECTED, ReviewState.CONFIRMED):
+                            continue
+                        if series.axis_group_id not in group_ids and y_group:
+                            series.axis_group_id = y_group.group_id
+                        y_for_series = next((g for g in panel.axis_groups
+                                             if g.group_id == series.axis_group_id), y_group)
+                        for point in series.points:
+                            if not manual_locked(point):
+                                self.recalc.recompute_point(point, x_group, y_for_series)
+                                point.original_y_value = point.y_value
         # 【位图矩形豁免】位图切分区 panel 是真子图（嵌入图边界铁证），
         # 无点保留待人工（Bhatia 第二条带曾在此被删）
         keep_rects = []
@@ -384,8 +587,17 @@ class WorkbenchEngine:
                     return True
             return False
 
+        if not any(s.points for p in panels for s in p.series):
+            return panels
         empty = [p for p in panels if not _in_keep(p)
                  and not any(s.points for s in p.series)
+                 # 【A04 本批】本地建成 ≥3 刻度轴组 = 已成功定标的真子图
+                 # （对象解析失败归位图柱路径/人工补点），不当文字块剔除；
+                 # 继承来的轴组不算（文字块继承共享轴后仍可被剔除）。
+                 and not any(len(g.ticks) >= 3
+                             and g.group_id in groups_before.get(p.panel_id, set())
+                             and all(getattr(t, "source", "auto") == "auto" for t in g.ticks)
+                             for g in p.axis_groups)
                  and p.axis_groups]      # 有轴组（含继承）仍无点=文字/空白块
         if empty and len(empty) < len(panels):
             labels = ", ".join(p.label or "?" for p in empty)
@@ -567,10 +779,15 @@ class WorkbenchEngine:
                 text=txt,
                 bbox=BBox(px0 - sx1, py0 - sy1, px1 - sx1, py1 - sy1),
                 confidence=0.99, source="pdf-text", color=color))
+        w_box, h_box = sx2 - sx1, sy2 - sy1
+        if out and not any(-2.0 <= i.bbox.center.x <= w_box + 2.0
+                           and -2.0 <= i.bbox.center.y <= h_box + 2.0 for i in out):
+            if sum(1 for i in out if _is_numeric(i.text)) < 2:
+                return []
         return out
 
     def _try_vector_markers(self, target, panel, legend_styles=None,
-                            legend_words=None) -> bool:
+                            legend_words=None, *, excluded_paths=(), minimum=2) -> bool:
         """矢量 marker 优先路径：成功填充 panel.series 返回 True。
 
         marker 像素 = PDF 页面坐标 × target.transform，天然是 target 全局
@@ -589,9 +806,14 @@ class WorkbenchEngine:
         except Exception:
             return False
         from ..markers.vector_markers import extract_pdf_markers
+        from .crop_isolation import compute_isolation_bbox
 
         try:
-            markers = extract_pdf_markers(page, target.transform, panel.bbox_analysis)
+            object_roi = panel.isolation_bbox or (
+                compute_isolation_bbox(panel) if panel.plot_bbox_analysis is not None else panel.bbox_analysis)
+            markers = extract_pdf_markers(
+                page, target.transform, object_roi,
+                excluded_paths=excluded_paths)
         except Exception:
             logger.exception("矢量 marker 提取失败，回退 CV 路径")
             return False
@@ -610,7 +832,7 @@ class WorkbenchEngine:
         # 假点防线回归：矢量判据已是 V1 严格版（碎片聚类已删），线间假点
         # 源头不复存在；此先验属 V2 遗产，V3 审计列为 C 类立即删。
         markers = markers
-        if len(markers) < 2:
+        if len(markers) < minimum:
             return False
   # 【E1】矢量误差棒（断线横杠式在矢量层无断线）：茎签名提取 + 按 x
         # 配对 → error_pixel_upper/lower → recalc 自动换算 ±sd（-sd 列数据）
@@ -777,14 +999,17 @@ class WorkbenchEngine:
                                    "message": f"标签轴救援异常：{type(exc).__name__}: {exc}"})
             return False
 
-    def _analyze_regions(self, image, items, sub_regions, axis_detection, labels, target):
+    def _analyze_regions(self, image, items, sub_regions, axis_detection, labels, target, plot_frames=None):
         panels = []
         for index, sub in enumerate(sub_regions):
             label = labels[index].panel_id if index < len(labels) else ("main" if len(sub_regions) == 1 else chr(ord("a") + index))
             panel = Panel(label=label, bbox_analysis=(sub.x1, sub.y1, sub.x2, sub.y2))
             panel.title = _panel_title(items, sub)   # 【E3↑】子图标题（顶部文本行）
             try:
-                self._analyze_panel(image, items, sub, panel, axis_detection, target=target)
+                frame = next((f for f in (plot_frames or [])
+                              if sub.contains(f.center) and sub.x1 <= f.x1 and f.x2 <= sub.x2), None)
+                kwargs = {"plot_frame": frame} if frame is not None else {}
+                self._analyze_panel(image, items, sub, panel, axis_detection, target=target, **kwargs)
             except Exception as exc:
                 logger.exception("Panel %s 分析失败", label)
                 panel.warnings.append({"code": "PANEL_ANALYSIS_FAILED", "level": "ERROR", "message": str(exc)})
@@ -792,7 +1017,7 @@ class WorkbenchEngine:
         return panels
 
     def _analyze_panel(self, image, items, sub: BBox, panel: Panel, page_axis_detection,
-                       target=None) -> None:
+                       target=None, plot_frame=None) -> None:
         # 子图局部坐标：crop 后独立检测轴/取点（整图轴线会错配到别的子图），
         # 结果像素最后偏移回 target 全局坐标
         sx1, sy1 = int(sub.x1), int(sub.y1)
@@ -842,6 +1067,29 @@ class WorkbenchEngine:
         image, sub = crop, _BBox(0, 0, crop.shape[1], crop.shape[0])
         self._panel_offset = (sx1, sy1)
         detection = self._axis_detector.detect(image, panel_items, sub)
+        if plot_frame is not None:
+            from ..axes.tick_detector import select_x_tick_items
+            frame = BBox(plot_frame.x1-sx1, max(0, plot_frame.y1-sy1-.02*plot_frame.height),
+                         plot_frame.x2-sx1, plot_frame.y2-sy1)
+            from .bitmap_semantics import split_spaced_axis_labels
+            panel_items = split_spaced_axis_labels(image, panel_items, frame)
+            detection.plot_bbox = frame
+            detection.x_axis_y, detection.y_axis_x = frame.y2, frame.x1
+            detection.x_tick_items = select_x_tick_items(panel_items, frame.y2, frame.x1, frame.x2)
+            detection.y_tick_items = select_y_tick_items(panel_items, frame.x1, frame.y1, frame.y2)
+            detection.confidence = max(.8, detection.confidence)
+            panel.warnings.append({"code": "INDEPENDENT_XY_FRAME", "level": "INFO",
+                                   "message": "由独立横竖轴及本地刻度带划分子图"})
+        frame_evidence = self._refine_pdf_y_frame(target, detection, sx1, sy1, panel.bbox_analysis)
+        if frame_evidence:
+            panel.warnings = [w for w in panel.warnings if w.get("code") != "PDF_PLOT_FRAME"]
+            panel.warnings.append(frame_evidence)
+        # Missing local labels may return before extraction and later inherit
+        # a shared Y axis. Retain that panel's measured frame for the transform.
+        if detection.plot_bbox is not None and detection.confidence >= 0.6:
+            plot = detection.plot_bbox
+            panel.plot_bbox_analysis = (plot.x1 + sx1, plot.y1 + sy1,
+                                        plot.x2 + sx1, plot.y2 + sy1)
         if detection.x_axis_y is None and detection.y_axis_x is None:
             # 【P5】无框线图（Lyu p5 型：无轴线无刻度短线，只有标签文字+marker）：
             # 数值标签列/行检测 → 标签边+间隙推断轴位、词中心为刻度像素，
@@ -905,6 +1153,12 @@ class WorkbenchEngine:
         # Alonso 图内注记年份词（1999/2000）抢占月字母 X 轴致探针 FAIL，
         # 一并回滚。位图 X 行选择归"位图轴位检测专项"。
         x_row_items = _nearest_tick_row(detection.x_tick_items, detection.x_axis_y)
+        # 【A04 本批】宽类别词补采：'September' 等类别词宽度超 _is_short
+        # 横宽门（实测 23% plot 宽被拒、X 组只剩 1 类目）——同行已有真刻度
+        # 时把同一文字行内、plot 范围中的中等宽词补进（与日期跨度/竖排补采
+        # 同族；句子级长词仍被宽度门挡住）。
+        x_row_items = _extend_x_row_with_same_line_words(
+            x_row_items, panel_items, detection.plot_bbox)
         if len(x_row_items) < 2:
             # 【M5】日期跨度宽词补采（'2020-2021' 被 _is_short 横宽门拒收）
             x_row_items = _date_span_tick_row(
@@ -948,27 +1202,10 @@ class WorkbenchEngine:
                     text=i.text,
                     bbox=_BBox(i.bbox.x1 - sx1, 0, i.bbox.x2 - sx1, 20),
                     confidence=i.confidence, source=i.source) for i in label_row]
-        # 【P1-7 收尾】右轴数字词剔除：右轴刻度词（'100','150'）落在 X 刻度
-        # 带内且贴 plot 右侧（右缘带 = max(15px, 8% plot 宽)；此前 15px 定值
-        # 对位图/大图除不净）。补充判据：词的数值与任一 Y 组刻度值相同 = 右
-        # 轴词实锤（X 刻度值不会与 Y 刻度值全集撞车）
-        if detection.plot_bbox is not None and x_row_items:
-            _right = detection.plot_bbox.x2
-            _band = max(15.0, 0.08 * detection.plot_bbox.width)
-            y_vals = {round(t.value, 2) for g in panel.axis_groups
-                      if g.role == "y" for t in g.ticks} if panel.axis_groups else set()
-            def _right_axis_word(i):
-                if not _is_numeric(i.text):
-                    return False
-                if i.bbox.x1 <= _right - _band:
-                    return False
-                try:
-                    v = round(float(i.text.replace("−", "-")), 2)
-                except Exception:
-                    return False
-                return True          # 贴右缘的纯数字（Y 值撞车判据需 Y 组已建——
-                                      # 此处 Y 组后建，退化为位置判据）
-            x_row_items = [i for i in x_row_items if not _right_axis_word(i)]
+        # A right-edge X label is still an X label. Only remove words with
+        # independent support from a vertically distributed right Y column.
+        x_row_items = _exclude_right_axis_ticks_from_x(
+            x_row_items, panel_items, detection.plot_bbox)
         x_group = self._build_axis_group("x", "bottom", x_row_items, panel)
         # 注意：ticks 局部→全局的偏移统一由下方 _shift_axis_groups_to_global
         # 处理（P1 重构后）——此处不得再单独 +sx1（曾因残留导致双重偏移：
@@ -995,10 +1232,43 @@ class WorkbenchEngine:
                 panel.warnings.append({
                     "code": "X_CATEGORY_FALLBACK", "level": "WARNING",
                     "message": "X 轴按类别（索引）定标——如需数值定标，请在定标页点「图上添加刻度」"})
-        y_left = self._build_axis_group("y", "left", detection.y_tick_items, panel)
+        rejected_y_ticks = []
+        if detection.plot_bbox is not None:
+            detection.y_tick_items, rejected_y_ticks = exclude_boundary_reset_ticks(
+                detection.y_tick_items, detection.plot_bbox.y1, detection.plot_bbox.y2)
+            for item in rejected_y_ticks:
+                panel.warnings.append({
+                    "code": "AXIS_BOUNDARY_TICK_CONFLICT", "level": "WARNING",
+                    "message": f"Y轴边界标签 {item.text!r} 与其余刻度冲突，未用于定标；"
+                               "可能属于邻图，请在原图核对，未推测或改写该值",
+                    "excluded_tick": {
+                        "text": item.text, "source": getattr(item, "source", "auto"),
+                        "pixel": item.bbox.center.y + sy1,
+                        "bbox_analysis": [item.bbox.x1 + sx1, item.bbox.y1 + sy1,
+                                          item.bbox.x2 + sx1, item.bbox.y2 + sy1]}})
+        y_left = self._build_axis_group(
+            "y", "left", detection.y_tick_items, panel,
+            pixel_anchors=self._pdf_y_tick_anchors(
+                target, detection.y_tick_items, detection.y_axis_x, sx1, sy1))
         if y_left is None:
-            # 【V3-M3】Y 救援：左带数值标签列 → 控制点 → 轴组（挂点同 X）
-            if self._v3_rescue_axis_from_labels(panel, panel_items, sub, roles=("y",)):
+            # 【V3-M3】Y 救援：左带数值标签列 → 控制点 → 轴组（挂点同 X）。
+            # 【A04 本批】刻度标签带可能被切分划出 panel（位图子图实测：Y
+            # 数字带成独立碎片带被丢，panel 内无词可救）——按文档"外扩窗口
+            # 重采"约定扩到左带，且位图图无文本层，合并 OCR 词源；坐标与
+            # panel_items 同为 panel 本地系。
+            sc_ = target.transform.scale if target else 4.0
+            ext_ = int(20 * sc_)
+            wx1 = max(0, sx1 - ext_)
+            rescue_ocr = [TextItem(
+                text=i.text,
+                bbox=_BBox(i.bbox.x1 - sx1, i.bbox.y1 - sy1,
+                           i.bbox.x2 - sx1, i.bbox.y2 - sy1),
+                confidence=i.confidence, source=i.source)
+                for i in gitems
+                if wx1 <= i.bbox.center.x <= sx1 + 8
+                and sy1 - 4 <= i.bbox.center.y <= sy1 + sub.height + 4]
+            if self._v3_rescue_axis_from_labels(
+                    panel, panel_items + rescue_ocr, sub, roles=("y",)):
                 y_left = panel.group("y")
         if y_left is None:
             # 【P6】Y 占位组（与 X 占位同机制）：Y 定标失败也能在定标页
@@ -1025,7 +1295,10 @@ class WorkbenchEngine:
                 and detection.plot_bbox.y1 - 8 <= i.bbox.center.y <= detection.plot_bbox.y2 + 8
             ]
         if len(right_numeric) >= 3:
-            y_right = self._build_axis_group("y", "right", right_numeric, panel)
+            y_right = self._build_axis_group(
+                "y", "right", right_numeric, panel,
+                pixel_anchors=self._pdf_y_tick_anchors(
+                    target, right_numeric, detection.plot_bbox.x2, sx1, sy1))
             if y_right:
                 # 【P6】右轴刻度词颜色（文献惯例：右轴与其系列同色）——
                 # 供系列→Y 轴样式匹配；多数词无色（黑）则记 None
@@ -1039,6 +1312,9 @@ class WorkbenchEngine:
         # panel 前把 ticks 偏移到 target 全局坐标并重拟合——轴组自此在单一
         # （全局）坐标系自洽，recalc 重算 / 持久化 / 重新取点统一消费全局组
         self._shift_axis_groups_to_global(panel, sx1, sy1)
+        if rejected_y_ticks and y_left is not None:
+            y_left.confidence = min(y_left.confidence, 0.59)
+            y_left.review_state = ReviewState.FORCED_REVIEW
         # 【修复】轴标题自动读取（X 列头/导出表头的真实来源）：读图上实际
         # 写的轴名（"Month"/"周"/"O3 concentration"），读不到留空——绝不按
         # 刻度类型硬编码（用户定稿：换一篇文献是"周"，类型枚举必然错）
@@ -1046,6 +1322,19 @@ class WorkbenchEngine:
                                   (panel.group("y"), detection.y_tick_items)):
             if group is not None and not group.label:
                 group.label = _axis_title_text(panel_items, detection, group.role, tick_items)
+        if y_left is not None and not (pdf_items and len(pdf_items) >= 3):
+            from .bitmap_semantics import rotated_y_title
+            title = rotated_y_title(self, crop, panel_items, detection, target.page_no if target else 1)
+            if title:
+                if title['name']:
+                    # Repeated OCR can consistently omit a scientific prefix
+                    # (e.g. micro). Keep its candidate in evidence, not as an
+                    # established source unit used by Excel conversion.
+                    y_left.label, y_left.unit = title['name'], ""
+                panel.warnings.append({
+                    "code":"AXIS_TITLE_UNCERTAIN", "level":"WARNING",
+                    "message":"轴标题已补读；位图OCR单位尚未确认，请对照原图补充单位",
+                    "evidence":title})
 
         if x_group is None or len(x_group.ticks) < 2 or y_left is None or len(y_left.ticks) < 2:
             # 【P4】矢量柱不依赖 X 锚定（柱自带 x 位置）、Y 模型缺失时柱顶
@@ -1083,19 +1372,24 @@ class WorkbenchEngine:
             for t in group.ticks:
                 t.pixel += off
             if len(group.ticks) >= 2:
-                self.recalc.refit_axis_group(group)
+                self.recalc.refit_axis_group(
+                    group, force_type=group.model_type,
+                    robust_geometry=all(t.source == "auto" for t in group.ticks))
 
     def _local_clone_group(self, group: Optional[AxisGroup], sx1: int, sy1: int) -> Optional[AxisGroup]:
         """全局轴组 → panel 局部克隆（P1）：刻度像素平移回局部并重拟合，
         供 CV 解析器在 crop 坐标系里锚定理论 X（bar 路径还用其 a/b 换算柱值）。"""
-        if group is None or len(group.ticks) < 2:
+        if (group is None or len(group.ticks) < 2
+                or any(t.pixel is None or t.value is None for t in group.ticks)):
             return None
         off = sx1 if group.role == "x" else sy1
         clone = AxisGroup(role=group.role, side=group.side, model_type=group.model_type)
         clone.ticks = [AxisTick(pixel=t.pixel - off, value=t.value, text=t.text,
                                 kind=t.kind, source=t.source, confidence=t.confidence)
                        for t in group.ticks]
-        self.recalc.refit_axis_group(clone, force_type=group.model_type)
+        self.recalc.refit_axis_group(
+            clone, force_type=group.model_type,
+            robust_geometry=all(t.source == "auto" for t in clone.ticks))
         if len([t for t in clone.ticks if not np.isnan(t.value)]) < 2:
             return None
         return clone
@@ -1115,12 +1409,35 @@ class WorkbenchEngine:
         from ..charts.base_parser import ParseContext
         from ..reconstruction.coordinate_mapper import CoordinateMapper
 
+        if panel.plot_bbox_analysis and any(w.get("code") == "INDEPENDENT_XY_FRAME" for w in panel.warnings):
+            # Re-extraction keeps the measured independent frame; a partial
+            # Hough span must not clip the last bar after manual calibration.
+            f = panel.plot_bbox_analysis
+            detection.plot_bbox = _BBox(f[0]-sx1, f[1]-sy1, f[2]-sx1, f[3]-sy1)
+            detection.y_axis_x, detection.x_axis_y = f[0]-sx1, f[3]-sy1
+            detection.confidence = max(.8, detection.confidence)
+            if "independent_xy_frame" not in detection.evidence:
+                detection.evidence.append("independent_xy_frame")
+
+        frame_evidence = self._refine_pdf_y_frame(target, detection, sx1, sy1, panel.bbox_analysis)
+        if frame_evidence:
+            panel.warnings = [w for w in panel.warnings if w.get("code") != "PDF_PLOT_FRAME"]
+            panel.warnings.append(frame_evidence)
         # 无轴线时以 plot 中心构造伪轴（图例检测/解析器需要 plot_bbox）
         if detection.x_axis_y is None or detection.plot_bbox is None:
             detection.plot_bbox = _BBox(0.05 * crop.shape[1], 0.05 * crop.shape[0],
                                         0.95 * crop.shape[1], 0.95 * crop.shape[0])
             detection.x_axis_y = detection.plot_bbox.y2
             detection.y_axis_x = detection.plot_bbox.x1
+
+        # Preserve the plot frame separately from the observed tick coverage.
+        # Values can extend beyond the largest printed label, and grouped bars
+        # extend to either side of a category center. Low-confidence inferred
+        # geometry must not replace a measured frame with a crop placeholder.
+        if detection.plot_bbox is not None and detection.confidence >= 0.6:
+            plot = detection.plot_bbox
+            panel.plot_bbox_analysis = (plot.x1 + sx1, plot.y1 + sy1,
+                                        plot.x2 + sx1, plot.y2 + sy1)
 
         # 【E3a】框内图例样式（纯规则：LegendDetector+LegendParser 提取系列
         # 名+颜色，无 LLM 也工作）——矢量/CV 路径共用，系列按图例命名；
@@ -1129,17 +1446,69 @@ class WorkbenchEngine:
             crop, panel_items, detection,
             _BBox(0, 0, crop.shape[1], crop.shape[0]))
 
+        # Labels and legends above use the complete context. Object parsers
+        # below receive only this panel's ROI, with one explicit origin shift.
+        roi = panel.isolation_bbox or panel.plot_bbox_analysis
+        if roi is not None:
+            left, top = max(sx1, int(np.floor(roi[0]))), max(sy1, int(np.floor(roi[1])))
+            right = min(sx1 + crop.shape[1], int(np.ceil(roi[2])))
+            bottom = min(sy1 + crop.shape[0], int(np.ceil(roi[3])))
+            if right <= left or bottom <= top:
+                return False
+            dx, dy = left - sx1, top - sy1
+            crop = crop[dy:bottom - sy1, dx:right - sx1]
+            panel_items = [replace(i, bbox=_BBox(i.bbox.x1 - dx, i.bbox.y1 - dy,
+                                                i.bbox.x2 - dx, i.bbox.y2 - dy))
+                           for i in panel_items]
+            detection = replace(
+                detection, plot_bbox=_BBox(0, 0, crop.shape[1], crop.shape[0]),
+                x_axis_y=detection.x_axis_y - dy if detection.x_axis_y is not None else None,
+                y_axis_x=detection.y_axis_x - dx if detection.y_axis_x is not None else None)
+            sx1, sy1 = left, top
+            self._panel_offset = (sx1, sy1)
+
+        # 同宽、同底且有多根长柱支持的矩形集合比纹理小碎片更可靠。
+        # 只凭单个矩形形状仍走原 marker 优先路径，避免抢占方形散点。
+        have_bars = self._try_vector_bars(target, panel, structured_only=True)
+        truncated_paths = {path_id for warning in panel.warnings
+                           if warning.get("code") == "VECTOR_BAR_TRUNCATED"
+                           for path_id in warning["pdf_paths"]}
+        if have_bars:
+            # Keep separately evidenced marker objects in a mixed chart.
+            # Only paths attributable to the accepted bodies/texture are excluded.
+            bar_series = panel.series
+            paths = {path_id for series in bar_series for point in series.points
+                     for path_id in point.extra.get("bar_pdf_paths", [])}
+            paths.update(truncated_paths)
+            if self._try_vector_markers(target, panel, legend_styles, excluded_paths=paths, minimum=1):
+                panel.series = bar_series + panel.series
+            else:
+                panel.series = bar_series
+            self._mark_significance(panel, target, panel_items)
+            self._postprocess_points(panel)
+            panel.warnings.append({"code": "VECTOR_BAR_SOURCE", "level": "INFO",
+                                   "message": "柱数值端来自 PDF 柱轮廓；纹理与独立符号分层提取"})
+            return True
+
         # 1) 矢量优先：出版 PDF 的 marker 是矢量小形状（填充+描边），误差棒帽
         # 是纯填充——drawing 层面天然可分，精确且确定；<2 个回退 CV 路径
         # 【P1-5】frame 级词序命名禁用：全框重复词对"同排子图标题"型布局
         # 无可靠判据（'ilex'/'ballota' 反复污染系列名）；系列语义命名交给
         # LLM（caption "圆点为 CFA" 映射）与 panel 内真图例区样式两条路径
-        if self._try_vector_markers(target, panel, legend_styles, legend_words=None):
+        if (not (target is not None and target.chart_type == "bar")
+                and self._try_vector_markers(target, panel, legend_styles, legend_words=None,
+                                    excluded_paths=truncated_paths,
+                                    minimum=1 if truncated_paths else 2)):
             self._mark_significance(panel, target, panel_items)
             self._postprocess_points(panel)
             panel.warnings.append({"code": "VECTOR_SOURCE", "level": "INFO",
                                    "message": "数据点来自 PDF 矢量图元（精确提取）"})
             return True
+
+        # A recognized partial body is unresolved, not a new set of raster
+        # markers. Keep its evidence for review rather than rediscover its ink.
+        if truncated_paths:
+            return False
 
         # 2) CV 路径前：【P4】矢量柱直读（柱状图的柱 = 填充矩形 3-15pt 宽、
         # 高 ≥5pt、高瘦——Alonso p7 实测 371 根，像素解析对紧排柱检 0）
@@ -1165,7 +1534,17 @@ class WorkbenchEngine:
             items=panel_items, axis_detection=detection,
             x_model=x_model, y_model=y_model,
             mapper=CoordinateMapper(x_model, y_model),
+            legend_styles=legend_styles,
         )
+        # Classification evidence must govern execution. A failed bar parse
+        # stays unresolved; line fragments are not replacement bar objects.
+        if target is not None and target.chart_type == "bar":
+            self._bar_to_series(ctx, panel)
+            if any(s.points for s in panel.series):
+                self._mark_significance(panel, target, panel_items)
+                self._postprocess_points(panel)
+                return True
+            return False
         # 解析策略：line 主链路最可靠（理论 X 锚定 ROI），先跑；无点时按
         # 分类器提示用 bar/scatter 兜底（分类器对彩色折线图可能误判散点）
         raw = self._line_parser.parse(ctx)
@@ -1257,7 +1636,7 @@ class WorkbenchEngine:
     def _metric_domain_filter(self, panel, target) -> None:
         """【批2·项4】参数域过滤：LLM 判定系列是否为目标科研参数（对照
         78 xlsx 指标词表）——非参数系列记入 target.non_metric_series，
-        导出长表跳过+问题中心提示。LLM off/失败 → 不过滤（现状）。"""
+        仅在问题中心提示；是否从长表排除由用户在导出时确认。"""
         try:
             _cfgp = getattr(self, "_llm_config_provider", None)
             _lcfg = _cfgp() if _cfgp else None
@@ -1285,7 +1664,7 @@ class WorkbenchEngine:
                     panel.warnings.append({
                         "code": "NON_METRIC_SERIES", "level": "WARNING",
                         "message": f"系列 {series.name!r} 判定为非目标参数"
-                                   f"（{res.data['reason']}）——已标注，导出长表将跳过"})
+                                   f"（{res.data['reason']}）——仅供核对，默认仍导出长表"})
         except Exception:
             return
 
@@ -1373,61 +1752,156 @@ class WorkbenchEngine:
         except Exception:
             return []
 
-    def _count_vector_bars(self, target) -> int:
-        """【P4】框内矢量柱计数（填充矩形签名，与 _try_vector_bars 同判据）
-        ——≥8 根判定为柱状图布局。异常/非 PDF 返回 0。"""
-        if target is None or getattr(target, "transform", None) is None:
-            return 0
+    def _pdf_graphic_regions(self, target) -> Optional[list[BBox]]:
+        """Visible native drawings/images, excluding PDF text, in crop pixels.
+
+        Only whitespace proposals consume this negative evidence. Explicit
+        labels, native shared-axis grids and manual panel intent keep priority.
+        """
         doc = getattr(self.document, "_doc", None)
-        if doc is None:
-            return 0
+        if doc is None or target.transform is None:
+            return None
         try:
             page = doc[target.page_no - 1]
+            rectangles = [d["rect"] for d in page.get_drawings()
+                          if (d.get("color") is not None and d.get("stroke_opacity", 1) > 0)
+                          or (d.get("fill") is not None and d.get("fill_opacity", 1) > 0)]
+            rectangles += [entry["bbox"] for entry in page.get_image_info()]
+            regions = []
+            for rect in rectangles:
+                x1, y1 = target.transform.page_to_analysis(rect[0], rect[1])
+                x2, y2 = target.transform.page_to_analysis(rect[2], rect[3])
+                regions.append(BBox(x1, y1, x2, y2))
+            return regions
+        except Exception:
+            logger.exception("PDF 图形证据不可用，保留原空白切分")
+            return None
+
+    def _split_pdf_grid_by_spines(self, target, image) -> Optional[list[BBox]]:
+        """Use native shared-axis junctions before raster spine clustering.
+
+        A column must contain separate vertical axes ending and starting at an
+        internal horizontal border. Continuous grid lines and tall bar sides
+        cannot supply that junction evidence. All tolerances use target size.
+        """
+        doc = getattr(self.document, "_doc", None)
+        if doc is None or target.transform is None:
+            return None
+        try:
+            drawings = doc[target.page_no - 1].get_drawings()
+        except Exception:
+            return None
+        height, width = image.shape[:2]
+        xtol, ytol = .003 * width, .003 * height
+        horizontal, vertical = [], []
+        for drawing in drawings:
+            items = drawing.get("items", [])
+            if (len(items) != 1 or items[0][0] != "l"
+                    or drawing.get("color") is None
+                    or drawing.get("stroke_opacity", 1) <= 0):
+                continue
+            _, start, end = items[0]
+            ax, ay = target.transform.page_to_analysis(start.x, start.y)
+            bx, by = target.transform.page_to_analysis(end.x, end.y)
+            left, right = max(0., min(ax, bx)), min(float(width), max(ax, bx))
+            top, bottom = max(0., min(ay, by)), min(float(height), max(ay, by))
+            if abs(ay - by) <= ytol and right - left >= .22 * width and 0 <= ay <= height:
+                horizontal.append(((ay + by) / 2, left, right))
+            if abs(ax - bx) <= xtol and bottom - top >= .2 * height and 0 <= ax <= width:
+                vertical.append(((ax + bx) / 2, top, bottom))
+
+        def clusters(segments, tolerance):
+            groups = []
+            for segment in sorted(segments):
+                if not groups or segment[0] - groups[-1][0][0] > tolerance:
+                    groups.append([])
+                groups[-1].append(segment)
+            return groups
+
+        rows = []
+        for group in clusters(horizontal, ytol):
+            intervals = sorted((s[1], s[2]) for s in group)
+            right = intervals[0][1]
+            connected = True
+            for left, end in intervals[1:]:
+                if left > right + xtol:
+                    connected = False
+                right = max(right, end)
+            if connected and right - intervals[0][0] >= .6 * width:
+                rows.append((float(np.median([s[0] for s in group])), intervals[0][0], right))
+        if len(rows) < 2:
+            return None
+        columns = []
+        for group in clusters(vertical, xtol):
+            intervals = sorted((s[1], s[2]) for s in group)
+            end = intervals[0][1]
+            connected = True
+            for start, bottom in intervals[1:]:
+                if start > end + ytol:
+                    connected = False
+                end = max(end, bottom)
+            if connected and end - intervals[0][0] >= .6 * height:
+                columns.append((float(np.median([s[0] for s in group])), intervals))
+        def has_junction(intervals, y):
+            margin = .02 * height
+            if any(top < y - margin and bottom > y + margin for top, bottom in intervals):
+                return False  # overdraw cannot turn one continuous grid line into two axes
+            above = [bottom for top, bottom in intervals
+                     if top < y - margin and y - ytol <= bottom <= y + margin]
+            below = [top for top, bottom in intervals
+                     if bottom > y + margin and y - margin <= top <= y + ytol]
+            return any(top - bottom <= ytol for bottom in above for top in below)
+
+        internal_rows = []
+        for y, left, right in rows:
+            junctions = [x for x, intervals in columns
+                         if left - xtol <= x <= right + xtol
+                         and has_junction(intervals, y)]
+            if junctions and max(junctions) - min(junctions) >= .15 * width:
+                internal_rows.append(y)
+        if not internal_rows:
+            return None
+        separators = [x for x, intervals in columns if .2 * width < x < .8 * width
+                      and all(has_junction(intervals, y) for y in internal_rows)]
+        if not separators:
+            return None
+        xs = [0.] + separators + [float(width)]
+        ys = [0.] + internal_rows + [float(height)]
+        if (min(b - a for a, b in zip(xs, xs[1:])) < .15 * width
+                or min(b - a for a, b in zip(ys, ys[1:])) < .12 * height):
+            return None
+        overlap = .003 * height
+        return [BBox(left, top - (overlap if row else 0), right,
+                     bottom + (overlap if row < len(ys) - 2 else 0))
+                for row, (top, bottom) in enumerate(zip(ys, ys[1:]))
+                for left, right in zip(xs, xs[1:])]
+
+    def _count_vector_bars(self, target) -> int:
+        """框内矢量柱计数，与取点共用候选和 XY 裁剪边界。"""
+        return len(self._vector_bar_candidates(target))
+
+    def _vector_bar_candidates(self, target, panel_bbox=None, *, structured_only=False,
+                               evidence_bbox=None, include_truncated=False):
+        """共同底边/宽度集合可保留矮柱；无集合证据时保留旧长柱兜底。"""
+        if target is None or getattr(target, "transform", None) is None:
+            return []
+        doc = getattr(self.document, "_doc", None)
+        if doc is None:
+            return []
+        try:
+            page = doc[target.page_no - 1]
+            drawings = page.get_drawings()
             clip = target.transform.clip_pt or target.transform.bbox_pt
             scale = target.transform.scale
-            count = 0
-            for d in page.get_drawings():
-                if "f" not in d.get("type", ""):
-                    continue
-                items = d.get("items") or []
-                if not any(i[0] in ("re", "qu") for i in items):
-                    continue
-                rect = d.get("rect")
-                if rect is None or rect.width <= 0 or rect.height <= 0:
-                    continue
-                if not (3.0 <= rect.width <= 15.0 and rect.height >= 5.0
-                        and rect.width / max(rect.height, 1e-6) < 0.5):
-                    continue
-                cx_pt = (rect.x0 + rect.x1) / 2
-                cx = (cx_pt - clip[0]) * scale
-                if -4 <= cx <= (target.transform.bbox_pt[2] - target.transform.bbox_pt[0]) * scale + 4:
-                    count += 1
-            return count
         except Exception:
-            return 0
-
-    def _try_vector_bars(self, target, panel) -> bool:
-        """【P4】矢量柱提取：填充矩形签名（type 'f'、w 3-15pt、h ≥5pt、
-        高瘦 w/h<0.5）→ 每柱一点（x=柱中心、y=柱顶），按填充色归系列。
-        误差帽（h≤1.5pt）与 marker（≤8pt 见方）天然排除。"""
-        if target is None or getattr(target, "transform", None) is None:
-            return False
-        if self.document is None or getattr(self.document, "_doc", None) is None:
-            return False
-        try:
-            page = self.document._doc[target.page_no - 1]
-        except Exception:
-            return False
+            return []
         from ..markers.vector_markers import _to_bgr
 
-        try:
-            drawings = page.get_drawings()
-        except Exception:
-            return False
-        clip = target.transform.clip_pt or target.transform.bbox_pt
-        scale = target.transform.scale
+        bounds = panel_bbox or (0.0, 0.0, (clip[2] - clip[0]) * scale,
+                                (clip[3] - clip[1]) * scale)
+        panel_width_pt = (bounds[2] - bounds[0]) / scale
         candidates = []
-        for d in drawings:
+        for path_id, d in enumerate(drawings):
             if "f" not in d.get("type", ""):
                 continue
             items = d.get("items") or []
@@ -1437,49 +1911,143 @@ class WorkbenchEngine:
             if rect is None or rect.width <= 0 or rect.height <= 0:
                 continue
             w_pt, h_pt = rect.width, rect.height
-            if not (3.0 <= w_pt <= 15.0 and h_pt >= 5.0 and w_pt / h_pt < 0.5):
+            legacy = 3.0 <= w_pt <= 15.0 and h_pt >= 5.0 and w_pt / h_pt < 0.5
+            structural = 0.01 * panel_width_pt <= w_pt <= 0.12 * panel_width_pt and h_pt >= 0.25 * w_pt
+            if not (legacy or structural):
                 continue
             cx_pt = (rect.x0 + rect.x1) / 2
             px = (cx_pt - clip[0]) * scale
             top_py = (rect.y0 - clip[1]) * scale
             bottom_py = (rect.y1 - clip[1]) * scale
-            if not (panel.bbox_analysis[0] - 4 <= px <= panel.bbox_analysis[2] + 4
-                    and panel.bbox_analysis[1] - 4 <= top_py <= panel.bbox_analysis[3] + 4):
+            edge_tol = 0.05 * w_pt * scale
+            if not (bounds[0] - edge_tol <= px <= bounds[2] + edge_tol
+                    and bounds[1] - edge_tol <= top_py <= bounds[3] + edge_tol):
                 continue
+            # 截掉柱底时仍可按旧规则保留长柱顶；强集合必须看到完整底边。
+            structural = structural and bottom_py <= bounds[3] + edge_tol
             candidates.append({
                 "x": px, "top": top_py, "bottom": bottom_py,
                 "color_bgr": _to_bgr(d.get("fill") or d.get("color")),
-                "w_pt": w_pt, "h_pt": h_pt,
+                "w_pt": w_pt, "h_pt": h_pt, "legacy": legacy, "structural": structural,
+                "path_id": path_id, "body_bbox_pt": tuple(rect),
             })
-        if len(candidates) < 2:
+
+        if sum(bar["structural"] and bar["h_pt"] >= 2 * bar["w_pt"] for bar in candidates) >= 2:
+            from ..markers.vector_markers import extract_pdf_markers
+
+            markers = extract_pdf_markers(page, target.transform, bounds)
+            # 真实 marker 横跨细茎且位于茎内部：茎端是误差界，不能当柱顶。
+            # 柱内斜纹碎片比柱更窄，不满足该几何关系，不会屏蔽纹理柱。
+            candidates = [bar for bar in candidates if not any(
+                marker.bbox.x1 < bar["x"] - 0.5 * bar["w_pt"] * scale
+                and marker.bbox.x2 > bar["x"] + 0.5 * bar["w_pt"] * scale
+                and bar["top"] + 0.5 * marker.bbox.height < marker.center.y
+                < bar["bottom"] - 0.5 * marker.bbox.height
+                for marker in markers
+            )]
+
+        # 上方图例不参与基线；至少两根高瘦柱才能为同宽矮柱提供集合证据。
+        # 方形 marker 即使成排、同底，也不能单独触发柱优先。
+        lower_limit = bounds[1] + 0.45 * (bounds[3] - bounds[1])
+        pool = [bar for bar in candidates if bar["structural"] and bar["bottom"] >= lower_limit]
+        coherent = []
+        for seed in pool:
+            cohort = [bar for bar in pool
+                      if abs(bar["w_pt"] - seed["w_pt"]) <= 0.2 * seed["w_pt"]
+                      and abs(bar["bottom"] - seed["bottom"]) <= 0.1 * seed["w_pt"] * scale]
+            if len(cohort) < 3 or sum(bar["h_pt"] >= 2 * bar["w_pt"] for bar in cohort) < 2:
+                continue
+            centers = sorted(bar["x"] for bar in cohort)
+            if any(b - a < 0.7 * seed["w_pt"] * scale for a, b in zip(centers, centers[1:])):
+                continue
+            if len(cohort) > len(coherent):
+                coherent = cohort
+        if coherent:
+            # 强组只负责补足矮柱，不能截掉其他底边/方向的旧合格长柱。
+            # 上方悬空图例仍不进入该集合；堆叠上段由接边关系补入。
+            coherent.extend(bar for bar in candidates if bar["legacy"]
+                            and bar["bottom"] >= lower_limit and bar not in coherent)
+            # 保留与已锚定底段同宽、上下边相接的堆叠段。
+            changed = True
+            while changed:
+                changed = False
+                for bar in candidates:
+                    if bar in coherent:
+                        continue
+                    if any(abs(bar["w_pt"] - kept["w_pt"]) <= 0.2 * kept["w_pt"]
+                           and abs(bar["x"] - kept["x"]) <= 0.1 * kept["w_pt"] * scale
+                           and abs(bar["bottom"] - kept["top"]) <= 0.1 * kept["w_pt"] * scale
+                           for kept in coherent):
+                        coherent.append(bar)
+                        changed = True
+            result = coherent
+        else:
+            result = [] if structured_only else [bar for bar in candidates if bar["legacy"]]
+        # Open-outline evidence is panel scoped: it must not force the target
+        # layout classifier to collapse a grid of independently framed charts.
+        from ..markers.vector_bars import annotate_hatch_paths, open_outline_bars
+        if panel_bbox is not None:
+            outlines = open_outline_bars(drawings, target.transform, bounds,
+                                         evidence_bounds=evidence_bbox)
+            result += [bar for bar in outlines if include_truncated or not bar["missing_edges"]]
+        annotate_hatch_paths(result, drawings)
+        return result
+
+    def _try_vector_bars(self, target, panel, *, structured_only=False) -> bool:
+        """矢量柱顶直读；有集合证据时包含同宽矮柱与白底纹理柱。"""
+        from .crop_isolation import compute_isolation_bbox
+
+        # Native frame endpoints calibrate the full physical axis. Only their
+        # visible intersection owns objects; an explicit manual ROI stays first.
+        object_roi = panel.isolation_bbox or (
+            compute_isolation_bbox(panel) if panel.plot_bbox_analysis is not None else panel.bbox_analysis)
+        candidates = self._vector_bar_candidates(
+            target, object_roi,
+            structured_only=structured_only, evidence_bbox=panel.bbox_analysis,
+            include_truncated=True)
+        panel.warnings = [w for w in panel.warnings if w.get("code") != "VECTOR_BAR_TRUNCATED"]
+        for bar in candidates:
+            if bar.get("missing_edges"):
+                panel.warnings.append({
+                    "code": "VECTOR_BAR_TRUNCATED", "level": "WARNING",
+                    "message": "裁剪边界截断柱体，已保留轮廓和纹理证据；请扩大范围后重新取点",
+                    "body_bbox_pt": list(bar["body_bbox_pt"]),
+                    "missing_edges": bar["missing_edges"],
+                    "pdf_paths": [bar["path_id"], *bar.get("hatch_paths", [])]})
+        candidates = [bar for bar in candidates if not bar.get("missing_edges")]
+        if not candidates or (len(candidates) < 2 and not candidates[0].get("outline")):
             return False
         # 系列归属：颜色+宽度聚类（同组三柱 CFA/NFA/NFA+40 颜色不同）
         by_key: dict[tuple, list] = {}
         for bar in candidates:
             color = bar["color_bgr"]
             key = None
-            for (k_color, k_w), bars in by_key.items():
+            pattern = bar.get("pattern", "plain")
+            for (k_color, k_w, k_pattern), bars in by_key.items():
                 if (abs(k_w - bar["w_pt"]) <= 1.5
+                        and k_pattern == pattern
                         and float(np.linalg.norm(np.array(k_color) - np.array(color))) <= 60):
-                    key = (k_color, k_w)
+                    key = (k_color, k_w, k_pattern)
                     break
             if key is None:
-                key = (color, bar["w_pt"])
+                key = (color, bar["w_pt"], pattern)
                 by_key.setdefault(key, [])
             by_key[key].append(bar)
         y_left = panel.group("y", "left") or panel.group("y")
         y_left_id = y_left.group_id if y_left else ""
         series_list: list[Series] = []
-        for index, ((color, _w), bars) in enumerate(
+        for index, ((color, _w, pattern), bars) in enumerate(
                 sorted(by_key.items(), key=lambda kv: -len(kv[1]))):
             bars.sort(key=lambda b: b["x"])
             series = Series(name=f"Bar {index + 1}", axis_group_id=y_left_id)
             for bar in bars:
                 series.points.append(DataPoint(
-                    pixel_x=bar["x"], pixel_y=bar["top"],
+                    pixel_x=bar["x"], pixel_y=bar.get("value_y", bar["top"]),
                     confidence=0.9, source="auto",
                     extra={"layer": "bar", "vector": True,
-                           "marker_color": list(color), "bar_height_pt": bar["h_pt"]}))
+                           "marker_color": list(color), "bar_height_pt": bar["h_pt"],
+                           "bar_pattern": pattern, "bar_body_bbox_pt": bar["body_bbox_pt"],
+                           "bar_pdf_paths": [bar["path_id"], *bar.get("hatch_paths", [])]}))
             series_list.append(series)
         if not any(s.points for s in series_list):
             return False
@@ -1775,7 +2343,7 @@ class WorkbenchEngine:
         for series in panel.series:
             for point in series.points:
                 point.original_y_value = point.y_value
-                point.review_state = (
+                point.review_state = ReviewState.FORCED_REVIEW if point.extra.get("calibration_pending") else (
                     ReviewState.AUTO_PASSED if point.confidence >= 0.85
                     else ReviewState.FORCED_REVIEW if point.confidence < 0.6
                     else ReviewState.PENDING
@@ -1821,14 +2389,17 @@ class WorkbenchEngine:
                 series.axis_group_id = y_right.group_id
 
     def _panel_axis_var_word(self, target, panel, role: str) -> str:
-        """【P0-2】panel 自身轴变量词：Y=左/右外侧紧邻带（±90px）内 1-4 字母
+        """【P0-2】panel 自身轴变量词：Y=左/右外侧紧邻带（±21.6pt）内 1-4 字母
         纯字母词（轴标题变量名，如 'A'/'gs'——数字刻度词与含符号单位词不算）；
         X=底/顶带。取词频最高者（外扩采集带里的轴标题词在带内竖排/横排出现）。
         空返回=本 panel 无轴变量词可校验。"""
         try:
             px1, py1, px2, py2 = panel.bbox_analysis
             if role == "y":
-                sx1, sy1, sx2, sy2 = int(px1) - 90, int(py1), int(px1) + 90, int(py2)
+                # Preserve the original 300-DPI band in physical units. A
+                # fixed 90 px includes in-plot annotations at lower DPI.
+                band = 21.6 * target.transform.scale if target and target.transform else 90
+                sx1, sy1, sx2, sy2 = int(px1 - band), int(py1), int(px1 + band), int(py2)
             else:
                 sx1, sy1, sx2, sy2 = int(px1), int(py2) - 50, int(px2), int(py2) + 50
             items = self._pdf_text_items(target, sx1, sy1, sx2, sy2) or []
@@ -1854,7 +2425,7 @@ class WorkbenchEngine:
 
     def _inherit_shared_axis(self, target, panels: list[Panel], role: str) -> int:
         """【P3/P6】共享轴网格的轴刻度继承：轴失败的 panel 克隆共享方向上
-        成功兄弟的轴组（共享轴 → 刻度像素在全局坐标系直接通用）。
+        成功兄弟的轴组；共享 Y 按各自实测绘图区投影刻度位置。
 
         X = 同列继承（bbox x 重叠 ≥60%，优先下方——共享网格的 X 标签
             标在最底行）；
@@ -1921,12 +2492,24 @@ class WorkbenchEngine:
                                    f"无轴变量词可校验）——请到定标页确认"})
             clone = AxisGroup(role=role, side=src.side, model_type=src.model_type,
                               label=src.label, unit=src.unit)
+            def inherited_pixel(pixel):
+                source_frame = donor.plot_bbox_analysis
+                destination_frame = panel.plot_bbox_analysis
+                if (role == "y" and source_frame and destination_frame
+                        and source_frame[3] > source_frame[1]
+                        and destination_frame[3] > destination_frame[1]):
+                    relative = (pixel - source_frame[1]) / (source_frame[3] - source_frame[1])
+                    return destination_frame[1] + relative * (destination_frame[3] - destination_frame[1])
+                return pixel
             clone.ticks = [
-                AxisTick(pixel=t.pixel, value=t.value, text=t.text, kind=t.kind,
+                AxisTick(pixel=inherited_pixel(t.pixel), value=t.value, text=t.text, kind=t.kind,
                          source=f"inherited:{donor.label}", confidence=t.confidence)
                 for t in src.ticks
             ]
             self.recalc.refit_axis_group(clone, force_type=src.model_type)
+            if src.review_state == ReviewState.FORCED_REVIEW:
+                clone.confidence = min(clone.confidence, src.confidence)
+                clone.review_state = ReviewState.FORCED_REVIEW
             panel.axis_groups = [g for g in panel.axis_groups if g.role != role]
             if role == "x":
                 panel.axis_groups.insert(0, clone)
@@ -1952,16 +2535,35 @@ class WorkbenchEngine:
         if not values:
             panel.warnings.append({"code": "NO_BARS", "level": "WARNING", "message": "未检出柱体"})
             return result
-        series = Series(name="bar", axis_group_id=panel.group("y").group_id if panel.group("y") else "")
+        series_groups = []
         y_left = panel.group("y")
         from ..workbench.recalc import axis_model_of
 
         y_model = axis_model_of(y_left) if y_left else None
         for value in values:
-            point = DataPoint(pixel_x=value["group_x_pixel"] + getattr(self, "_panel_offset", (0, 0))[0],
+            color = tuple(value["color_bgr"])
+            series = next((s for s in series_groups if np.linalg.norm(np.array(s.color_bgr)-color) < 30), None)
+            if series is None:
+                styles = [s for s in (ctx.legend_styles or []) if s.color_bgr is not None]
+                style = min(styles, key=lambda s: np.linalg.norm(np.array(s.color_bgr)-color)) if styles else None
+                name = style.name if style and np.linalg.norm(np.array(style.color_bgr)-color) < 45 else f"系列 {len(series_groups)+1}"
+                series = Series(name=name, color_bgr=color, marker_shape="bar",
+                                axis_group_id=y_left.group_id if y_left else "")
+                series_groups.append(series)
+            ox, oy = getattr(self, "_panel_offset", (0, 0))
+            point = DataPoint(pixel_x=value["center_x_pixel"] + ox,
                               pixel_y=value["bbox"][1] + getattr(self, "_panel_offset", (0, 0))[1],
                               confidence=min(0.9, value.get("score", 0.7)), source="auto",
-                              extra={"layer": "bar", "height_value": value["height_value"]})
+                              extra={"layer": "bar", "height_value": value["height_value"],
+                                     "bar_group_x_pixel": value["group_x_pixel"]+ox,
+                                     "bar_bbox": [value["bbox"][0]+ox,value["bbox"][1]+oy,
+                                                  value["bbox"][2]+ox,value["bbox"][3]+oy]})
+            from ..errorbars.errorbar_detector import ErrorbarDetector
+            error = ErrorbarDetector().detect_bar(ctx.image, value["bbox"], ctx.axis_detection.plot_bbox)
+            if error:
+                point.error_pixel_upper = error.upper_y+oy if error.upper_y is not None else None
+                point.error_pixel_lower = error.lower_y+oy if error.lower_y is not None else None
+                point.extra["errorbar_source"] = "bar-stem-caps" if error.has_caps else "bar-stem-observed-ends"
             if y_model is not None:
                 point.y_value = float(y_model.pixel_to_value(point.pixel_y))
             series.points.append(point)
@@ -1970,9 +2572,10 @@ class WorkbenchEngine:
             from ..workbench.recalc import axis_model_of as _am
 
             x_model = _am(x_group)
-            for point in series.points:
-                point.x_value = float(x_model.pixel_to_value(point.pixel_x))
-        panel.series = [series]
+            for series in series_groups:
+                for point in series.points:
+                    point.x_value = float(x_model.pixel_to_value(point.extra["bar_group_x_pixel"]))
+        panel.series = series_groups
         return result
 
     def _scatter_to_series(self, ctx, panel: Panel):
@@ -1990,10 +2593,233 @@ class WorkbenchEngine:
         panel.series = [series] if series.points else []
         return result
 
-    def _build_axis_group(self, role: str, side: str, tick_items, panel) -> Optional[AxisGroup]:
+    def _refine_pdf_y_frame(self, target, detection, sx1, sy1, panel_bbox=None):
+        """Refine an already detected spine using its native PDF endpoints.
+
+        Raster edge positions include stroke width and pixel rounding; their
+        endpoints must not introduce a different shared-axis scale per panel.
+        Ambiguous or absent native spines retain the detected frame.
+        """
+        doc = getattr(self.document, "_doc", None)
+        plot = detection.plot_bbox
+        if (doc is None or target is None or target.transform is None
+                or plot is None or detection.confidence < .6):
+            return
+        try:
+            drawings = doc[target.page_no - 1].get_drawings()
+        except Exception:
+            return
+        candidates = []
+        clipped_top_borders = []
+
+        def clipped_border_pairs(x, top, bottom):
+            """A cropped native top needs both attached horizontal borders.
+
+            The physical frame may extend just beyond the context; the point
+            ROI is still its visible intersection. A long vertical line alone
+            cannot justify replacing a raster top found inside the data.
+            """
+            if not panel_bbox:
+                return []
+            context_top = panel_bbox[1] - sy1
+            context_height = panel_bbox[3] - panel_bbox[1]
+            if not (top < context_top and context_top - top <= .03 * context_height):
+                return []
+            borders = {"top": [], "bottom": []}
+            for path_id, drawing in enumerate(drawings):
+                segments = drawing.get("items", [])
+                if (len(segments) != 1 or segments[0][0] != "l"
+                        or drawing.get("color") is None
+                        or drawing.get("stroke_opacity", 1) <= 0):
+                    continue
+                _, start, end = segments[0]
+                ax, ay = target.transform.page_to_analysis(start.x, start.y)
+                bx, by = target.transform.page_to_analysis(end.x, end.y)
+                stroke = (drawing.get("width") or 0) * target.transform.scale
+                left, right = min(ax, bx) - sx1, max(ax, bx) - sx1
+                if (abs(ay - by) > max(stroke, .002 * plot.height)
+                        or right - left < .5 * plot.width
+                        or abs(left - x) > max(stroke, .002 * plot.width)
+                        or max(left, panel_bbox[0] - sx1) >= min(right, panel_bbox[2] - sx1)):
+                    continue
+                line_y = (ay + by) / 2 - sy1
+                for side, endpoint in (("top", top), ("bottom", bottom)):
+                    offset = line_y - endpoint
+                    if abs(offset) <= .03 * plot.height:
+                        borders[side].append((path_id, left, right, offset,
+                                              abs(offset) <= max(stroke, .002 * plot.height)))
+            return [[a[0], b[0]] for a in borders["top"] for b in borders["bottom"]
+                    if abs(a[1] - b[1]) <= .002 * plot.width
+                    and abs(a[2] - b[2]) <= .002 * plot.width
+                    and ((a[4] and b[4]) or abs(a[3] - b[3]) <= .002 * plot.height)]
+
+        for drawing in drawings:
+            segments = drawing.get("items", [])
+            if (len(segments) != 1 or segments[0][0] != "l"
+                    or drawing.get("color") is None
+                    or drawing.get("stroke_opacity", 1) <= 0):
+                continue
+            _, start, end = segments[0]
+            ax, ay = target.transform.page_to_analysis(start.x, start.y)
+            bx, by = target.transform.page_to_analysis(end.x, end.y)
+            width = (drawing.get("width") or 0) * target.transform.scale
+            x, top, bottom = (ax + bx) / 2 - sx1, min(ay, by) - sy1, max(ay, by) - sy1
+            if (abs(ax - bx) <= max(width, 1e-6)
+                    and abs(x - plot.x1) <= .02 * plot.width
+                    and abs(bottom - plot.y2) <= .03 * plot.height):
+                if abs(top - plot.y1) <= .03 * plot.height:
+                    candidates.append((x, top, bottom))
+                else:
+                    pairs = clipped_border_pairs(x, top, bottom)
+                    if pairs:
+                        candidates.append((x, top, bottom))
+                        clipped_top_borders.extend(pairs)
+        if not candidates:
+            return
+        frames = np.asarray(candidates)
+        if np.any(np.ptp(frames, axis=0) > .002 * min(plot.width, plot.height)):
+            return
+        x, top, bottom = np.median(frames, axis=0)
+        right = plot.x2
+        report = {"code": "PDF_PLOT_FRAME", "level": "INFO",
+                  "message": "已按原始轴线定位绘图区，右边界沿用图像检测结果",
+                  "right_status": "unavailable", "right_clipped": False,
+                  "native_right_pt": None, "spine_candidates": [],
+                  "native_top_pt": target.transform.analysis_to_page(0, top + sy1)[1],
+                  "top_clipped": bool(panel_bbox and top + sy1 < panel_bbox[1]),
+                  "clipped_top_border_paths": clipped_top_borders}
+        if panel_bbox:
+            # Context is a visibility/ownership bound, not a physical axis end.
+            # Keep the visible intersection of an owned native spine. Decide
+            # ambiguity on ORIGINAL endpoints before clipping: two different
+            # spines must not become apparently identical at the crop edge.
+            right_ends = []
+            horizontal = []
+            for path_id, drawing in enumerate(drawings):
+                segments = drawing.get("items", [])
+                if (len(segments) != 1 or segments[0][0] != "l"
+                        or drawing.get("color") is None
+                        or drawing.get("stroke_opacity", 1) <= 0):
+                    continue
+                _, start, end = segments[0]
+                ax, ay = target.transform.page_to_analysis(start.x, start.y)
+                bx, by = target.transform.page_to_analysis(end.x, end.y)
+                left, end_x = min(ax, bx) - sx1, max(ax, bx) - sx1
+                stroke = (drawing.get("width") or 0) * target.transform.scale
+                if (abs(ay - by) > max(stroke, .002 * plot.height)
+                        or end_x - left < .5 * plot.width):
+                    continue
+                checks = {
+                    "touches_bottom": bool(abs((ay + by) / 2 - sy1 - bottom)
+                                           <= max(stroke, .002 * plot.height)),
+                    "touches_left": bool(abs(left - x) <= max(stroke, .002 * plot.width)),
+                    "visible_span": bool(max(left, panel_bbox[0] - sx1)
+                                         < min(end_x, panel_bbox[2] - sx1)),
+                }
+                entry = {
+                    "path_id": path_id, "start_pt": [start.x, start.y],
+                    "end_pt": [end.x, end.y], "checks": checks}
+                report["spine_candidates"].append(entry)
+                horizontal.append((entry, left, end_x, (ay + by) / 2 - sy1))
+            for entry, left, end_x, line_y in horizontal:
+                checks = entry["checks"]
+                # A small disconnected corner needs a SECOND matching border,
+                # not a larger single-line contact tolerance. Both horizontal
+                # edges must have the same span and the same signed offset
+                # from the measured vertical spine's endpoints.
+                paired = []
+                offset = line_y - bottom
+                if checks["touches_left"] and checks["visible_span"] and abs(offset) <= .03 * plot.height:
+                    for other, other_left, other_right, other_y in horizontal:
+                        if (other is not entry
+                                and other["checks"]["touches_left"]
+                                and other["checks"]["visible_span"]
+                                and abs(other_y - top) <= .03 * plot.height
+                                and abs((other_y - top) - offset) <= .002 * plot.height
+                                and abs(other_left - left) <= .002 * plot.width
+                                and abs(other_right - end_x) <= .002 * plot.width):
+                            paired.append(other["path_id"])
+                checks["paired_border"] = bool(paired)
+                entry["paired_path_ids"] = paired
+                if (checks["touches_left"] and checks["visible_span"]
+                        and (checks["touches_bottom"] or checks["paired_border"])):
+                    right_ends.append(end_x)
+            if right_ends and max(right_ends) - min(right_ends) <= .002 * plot.width:
+                native_right = float(np.median(right_ends))
+                right = min(native_right, panel_bbox[2] - sx1)
+                report.update(right_status="accepted", right_clipped=right < native_right,
+                              native_right_pt=target.transform.analysis_to_page(native_right + sx1, 0)[0],
+                              message="已按原始轴线定位绘图区")
+                if report["right_clipped"]:
+                    report.update(level="WARNING",
+                                  message="横轴延伸到子图范围外，当前使用框内可见轴段；请核对右端量程")
+            elif right_ends:
+                report.update(right_status="ambiguous", level="WARNING",
+                              message="绘图区右边界存在多个轴线候选，请核对裁剪范围")
+        if clipped_top_borders:
+            report.update(level="WARNING", message=report["message"]
+                          + "；上边框被框选边缘裁去，已由原生上下边框校正定标，仅提取框内可见对象")
+        detection.plot_bbox = BBox(float(x), float(top), right, float(bottom))
+        detection.y_axis_x, detection.x_axis_y = float(x), float(bottom)
+        detection.evidence.append("PDF 原生轴脊端点")
+        report["visible_bbox_analysis"] = [float(x + sx1), float(top + sy1),
+                                           float(right + sx1), float(bottom + sy1)]
+        return report
+
+    def _pdf_y_tick_anchors(self, target, items, axis_x, sx1, sy1) -> dict:
+        """Match labels to unambiguous short PDF strokes meeting this axis.
+
+        Text centers remain the fallback. Never shift a manual observation or
+        infer a missing stroke from a regular numeric sequence.
+        """
+        doc = getattr(self.document, "_doc", None)
+        if doc is None or target is None or target.transform is None or axis_x is None:
+            return {}
+        try:
+            drawings = doc[target.page_no - 1].get_drawings()
+        except Exception:
+            return {}
+        lines = []
+        for drawing in drawings:
+            segments = drawing.get("items", [])
+            if (len(segments) != 1 or segments[0][0] != "l"
+                    or drawing.get("color") is None
+                    or drawing.get("stroke_opacity", 1) <= 0):
+                continue
+            _, start, end = segments[0]
+            ax, ay = target.transform.page_to_analysis(start.x, start.y)
+            bx, by = target.transform.page_to_analysis(end.x, end.y)
+            width = (drawing.get("width") or 0) * target.transform.scale
+            if abs(ay - by) <= max(width, 1e-6):
+                lines.append((min(ax, bx) - sx1, max(ax, bx) - sx1,
+                              (ay + by) / 2 - sy1, width))
+        anchors = {}
+        for item in items:
+            if getattr(item, "source", "") in ("manual", "confirmed"):
+                continue
+            h = item.bbox.height
+            candidates = [(y, width) for left, right, y, width in lines
+                          if .02 * h <= right - left <= .8 * h
+                          and min(abs(left - axis_x), abs(right - axis_x)) <= .2 * h
+                          and left - .2 * h <= axis_x <= right + .2 * h
+                          and abs(y - item.bbox.center.y) <= .6 * h]
+            if not candidates:
+                continue
+            positions = [y for y, _ in candidates]
+            if max(positions) - min(positions) > max(.03 * h, max(w for _, w in candidates)):
+                continue
+            box = item.bbox
+            anchors[(box.x1, box.y1, box.x2, box.y2)] = float(np.median(positions))
+        return anchors
+
+    def _build_axis_group(self, role: str, side: str, tick_items, panel,
+                          *, pixel_anchors=None) -> Optional[AxisGroup]:
         if len(tick_items) < 2:
             return None
         ticks = items_to_ticks(tick_items, axis=role)
+        if pixel_anchors:
+            ticks = [replace(t, pixel=pixel_anchors.get(
+                (t.bbox.x1, t.bbox.y1, t.bbox.x2, t.bbox.y2), t.pixel)) for t in ticks]
         ticks = merge_multilevel_time_ticks(ticks) if role == "x" else ticks
         if role == "x":
             ticks = _infer_month_letters(ticks)
@@ -2016,13 +2842,16 @@ class WorkbenchEngine:
             for t in ticks
             if not (t.kind == "category" and np.isnan(cat_idx.get(id(t), t.value)))
         ]
+        if role == "x":
+            group.ticks.sort(key=lambda tick: tick.pixel)
         if len(group.ticks) < 2:
             return None
         # 【log 轴】10^n 连读归一序列（kind=pow10）→ 强制 log10 拟合：
         # 两控制点下 log 与 linear 数学打平，linear 误判会让对数轴上的
         # GT 数据换算全错（refit 的 force_type 机制现成）
         has_pow10 = sum(1 for t in group.ticks if t.kind == "pow10") >= 2
-        self.recalc.refit_axis_group(group, force_type="log10" if has_pow10 else None)
+        self.recalc.refit_axis_group(group, force_type="log10" if has_pow10 else None,
+                                     robust_geometry=True)
         return group
 
     def re_extract(self, target) -> str:
@@ -2033,6 +2862,9 @@ class WorkbenchEngine:
         点像素全局存储、数值由全局轴组重算——首取/重取数值必然一致；
         未取到点的 panel 明确提示并保留原有数据（不再静默覆盖失败）。
         """
+        from .manual_stages import is_manual
+        if all(is_manual(target, p, 'points') for p in target.panels):
+            return "人工取点目标不执行自动重取，请在取点页添加或修改数据"
         image = self.get_analysis_image(target)
         if image is None:
             return "目标无分析图像，请重新框选"
@@ -2137,6 +2969,9 @@ class WorkbenchEngine:
         数值由全局轴组重算。返回 None=刻度不足跳过；True=已更新；False=0 点
         （调用方负责提示/保留旧数据）。
         """
+        from .manual_stages import is_manual
+        if is_manual(target, panel, 'points'):
+            return None
         from ..models.schemas import BBox as _BBox
 
         x_group = panel.group("x")
@@ -2156,7 +2991,79 @@ class WorkbenchEngine:
                            for i in _items_to_text(_ocr_of(self, crop))]
         detection = self._axis_detector.detect(
             crop, panel_items, _BBox(0, 0, crop.shape[1], crop.shape[0]))
-        return self._parse_panel_points(crop, panel, target, panel_items, detection)
+        # Work on a detached candidate: an empty/failed parse cannot overwrite
+        # the saved results. Calibrated axes and their manual labels stay put.
+        from copy import deepcopy
+        from .crop_isolation import manual_locked
+
+        candidate = deepcopy(panel)
+        candidate.series = []
+        if not self._parse_panel_points(crop, candidate, target, panel_items, detection):
+            return False
+        protected = [s for s in panel.series if s.review_state in (
+            ReviewState.CONFIRMED, ReviewState.MANUAL_CORRECTED)
+            or any(manual_locked(p) for p in s.points)]
+        for original in protected:
+            # Matching a renamed/moved manual point by proximity can replace a
+            # different object. Keep the affected series instead of guessing.
+            candidate.series = [s for s in candidate.series if not (
+                s.name == original.name and s.marker_shape == original.marker_shape
+                and s.color_bgr == original.color_bgr)]
+            candidate.series.append(deepcopy(original))
+        if protected:
+            candidate.warnings.append({
+                "code": "REEXTRACT_MANUAL_SERIES_PRESERVED", "level": "WARNING",
+                "message": "含人工修改或确认的系列已原样保留；其他系列重新取点。"
+                           "请核对新裁剪范围与人工系列的对应关系"})
+        panel.series = candidate.series
+        panel.plot_bbox_analysis = candidate.plot_bbox_analysis
+        panel.warnings = candidate.warnings
+        return True
+
+    def apply_panel_crop(self, target, panel: Panel, bounds) -> dict:
+        """Re-run detection/extraction for an explicitly confirmed object ROI."""
+        if target.extraction_mode == "manual":
+            self.update_manual_panel_bounds(target, panel, bounds)
+            outside = next((warning["point_ids"] for warning in panel.warnings
+                            if warning.get("code") == "MANUAL_POINTS_OUTSIDE_PANEL"), [])
+            return {"removed": 0, "outside_points": len(outside), "manual_geometry": True}
+        from copy import copy, deepcopy
+        from .v4_pipeline import post_process_panel
+        from .crop_isolation import manual_locked
+
+        image = self.get_analysis_image(target)
+        if image is None:
+            raise ValueError("目标无分析图像，请重新框选")
+        box = tuple(float(v) for v in bounds)
+        if (len(box) != 4 or not all(np.isfinite(v) for v in box)
+                or box[0] >= box[2] or box[1] >= box[3]):
+            raise ValueError("裁剪范围无效，请调整矩形后重试")
+        outer = panel.bbox_analysis
+        if not (outer[0] <= box[0] < box[2] <= outer[2]
+                and outer[1] <= box[1] < box[3] <= outer[3]):
+            raise ValueError("裁剪范围超出当前子图，请在本子图范围内调整")
+        candidate = deepcopy(panel)
+        candidate.isolation_bbox = box
+        working_target = copy(target)
+        working_target.figure_schema = deepcopy(target.figure_schema)
+        result = self._reextract_panel(working_target, candidate, image)
+        if result is None:
+            raise ValueError("轴刻度不足，请先补充或确认定标")
+        if not result:
+            raise ValueError("新范围内未提取到可靠候选，已保留原范围和数据")
+        # Postprocessing may recompute values. Restore protected records after
+        # all automatic operations, including their explicit manual values.
+        protected = {p.point_id: deepcopy(p) for s in panel.series for p in s.points
+                     if manual_locked(p) or s.review_state in (
+                         ReviewState.CONFIRMED, ReviewState.MANUAL_CORRECTED)}
+        stats = post_process_panel(candidate, engine=self)
+        for series in candidate.series:
+            series.points = [protected.get(p.point_id, p) for p in series.points]
+        panel.isolation_bbox = box
+        panel.plot_bbox_analysis = candidate.plot_bbox_analysis
+        panel.series, panel.warnings = candidate.series, candidate.warnings
+        target.chart_type, target.figure_schema = working_target.chart_type, working_target.figure_schema
+        return stats
 
     # ------------------------------------------------------------------ 内部
 
@@ -2174,9 +3081,20 @@ class WorkbenchEngine:
         return image
 
     def get_analysis_image(self, target: ExtractionTarget) -> Optional[np.ndarray]:
+        transform = target.transform
+        if transform is not None and (
+            transform.dpi != target.analysis_dpi
+            or transform.page_no != target.page_no
+            or tuple(transform.bbox_pt) != tuple(target.bbox_pt)
+        ):
+            # 显式更改分析范围/DPI 时重建；普通工程恢复保留已保存的局部变换。
+            return self._build_analysis_image(target)
         image = getattr(target, "_analysis_image", None)
         if image is None and target.transform is not None:
-            image = self._build_analysis_image(target)
+            transform = target.transform
+            image = self.document.render_crop(
+                transform.page_no, transform.clip_pt or transform.bbox_pt, transform.dpi)
+            target._analysis_image = image
         return image
 
     def _ocr_page(self, image, page_no: int) -> OCRPageResult:
@@ -2200,8 +3118,9 @@ def _items_to_text(ocr: OCRPageResult) -> list[TextItem]:
     items: list[TextItem] = []
     for i in ocr.items:
         text = i.text.strip()
-        letters = set(text.upper())
-        if len(text) >= 3 and letters and letters.issubset(set(MONTH_LETTER_TEMPLATE)) and text.isalpha():
+        # 字母属于月份集合并不代表月份顺序（MDS 等处理类别必须保持整词）。
+        cycle = MONTH_LETTER_TEMPLATE * (len(text) // len(MONTH_LETTER_TEMPLATE) + 2)
+        if len(text) >= 3 and text.isalpha() and text.upper() in cycle:
             n = len(text)
             width = i.bbox.width / n
             for k, ch in enumerate(text.upper()):
@@ -2359,6 +3278,67 @@ def _drop_caption_rows(panel_items):
     return [it for it in panel_items if id(it) not in drop]
 
 
+def _exclude_right_axis_ticks_from_x(x_items, panel_items, plot_bbox):
+    """Keep edge X labels unless the same word belongs to a supported Y column."""
+    if plot_bbox is None or not x_items:
+        return x_items
+    numeric = [i for i in panel_items if _is_numeric(i.text) and i.bbox.height > 0]
+    if len(numeric) < 3:
+        return x_items
+    text_height = float(np.median([i.bbox.height for i in numeric]))
+    candidates = select_y_tick_items(
+        numeric, plot_bbox.x2, plot_bbox.y1, plot_bbox.y2, left=False,
+        band_width=max(3 * text_height, 0.12 * plot_bbox.height))
+    candidates = [i for i in candidates
+                  if plot_bbox.y1 - 0.25 * text_height <= i.bbox.center.y
+                  <= plot_bbox.y2 + 0.25 * text_height]
+    if len(candidates) < 3:
+        return x_items
+    # select_y_tick_items can return an unclustered fallback. Require an
+    # actual aligned column and three distinct rows before removing anything.
+    if max(i.bbox.x1 for i in candidates) - min(i.bbox.x1 for i in candidates) > 0.6 * text_height:
+        return x_items
+    rows = []
+    for item in sorted(candidates, key=lambda i: i.bbox.center.y):
+        if not rows or item.bbox.center.y - rows[-1] > 0.5 * text_height:
+            rows.append(item.bbox.center.y)
+    if len(rows) < 3 or rows[-1] - rows[0] <= 2 * text_height:
+        return x_items
+    right_ids = {id(i) for i in candidates}
+    return [i for i in x_items if id(i) not in right_ids]
+
+
+def _extend_x_row_with_same_line_words(x_row_items, panel_items, plot_bbox):
+    """【A04 本批】X 刻度行同行补采：宽类别词（'September' 实测 23% plot
+    宽）会被 _is_short 横宽门拒收，X 组只剩 1 类目。同行已有 ≥1 个真刻度
+    时，把同一文字行内、plot 范围中、宽度 ≤35% plot 宽的词补进刻度行；
+    句子级长词仍被宽度门挡住（与日期跨度/竖排补采同族的 workbench 层兜底）。
+    """
+    if not x_row_items or plot_bbox is None or len(x_row_items) >= 2 \
+            or any(_is_numeric(i.text) for i in x_row_items):
+        return x_row_items
+    row_y1 = float(np.median([i.bbox.y1 for i in x_row_items]))
+    row_h = float(np.median([i.bbox.height for i in x_row_items]))
+    tol = max(6.0, 0.35 * row_h)
+    width = plot_bbox.x2 - plot_bbox.x1
+    if width <= 0:
+        return x_row_items
+    have = {id(i) for i in x_row_items}
+    out = list(x_row_items)
+    for i in panel_items:
+        if id(i) in have:
+            continue
+        if _is_numeric(i.text) or (i.bbox.x2 - i.bbox.x1) > 0.35 * width:
+            continue
+        cx = (i.bbox.x1 + i.bbox.x2) / 2
+        if not (plot_bbox.x1 - 8 <= cx <= plot_bbox.x2 + 8):
+            continue
+        if abs(i.bbox.y1 - row_y1) > tol:
+            continue
+        out.append(i)
+    return out
+
+
 def _nearest_tick_row(tick_items, axis_y: float):
     """按 y1 聚类成行，取"距轴线最近且元素最多"的行（图例混入消除）。"""
     if not tick_items:
@@ -2369,8 +3349,11 @@ def _nearest_tick_row(tick_items, axis_y: float):
             rows[-1].append(item)
         else:
             rows.append([item])
-    best = max(rows, key=lambda row: (-min(abs(i.bbox.y1 - axis_y) for i in row), len(row)))
-    return best if len(best) >= 2 else tick_items
+    # 一条轴至少需要两个锚点。近轴的单个 Y 零刻度不应压过完整 X 行，
+    # 更不能让回退把月份、年份和图注横线混进同一个模型。
+    supported_rows = [row for row in rows if len(row) >= 2]
+    return max(supported_rows or rows,
+               key=lambda row: (-min(abs(i.bbox.y1 - axis_y) for i in row), len(row)))
 
 
 def _year_tick_row(items, axis_y: float, x_min: float, x_max: float):
@@ -2438,21 +3421,23 @@ def _date_span_tick_row(items, axis_y: float, x_min: float, x_max: float):
 
 
 def _vertical_tick_row(items, axis_y: float, x_min: float, x_max: float):
-    """【P3】竖排（旋转 90°）X 刻度标签行：Chaudhary 型品种/类别词竖排
-    窄高（h > 1.8w，宽度 <60px）、顶部 y1 对齐成行、位于轴线下方标签带内。
-    通用 _is_short 的旋转分支宽度上限（0.35×limit≈26px）会误杀 ~30px 宽的
-    竖排词，此处在 workbench 层补采（共享组件不动，其他链路零影响）。"""
+    """Collect aligned rotated labels using plot width and their font thickness."""
+    from statistics import median
+
+    plot_width = x_max - x_min
     candidates = [
         i for i in items
-        if i.bbox.height > 1.8 * i.bbox.width and i.bbox.width < 60
-        and x_min - 8 <= i.bbox.center.x <= x_max + 8
-        and axis_y - 10 <= i.bbox.y1 <= axis_y + 90
+        if 0 < i.bbox.width < 0.15 * plot_width
+        and i.bbox.height > 1.8 * i.bbox.width
+        and x_min - 0.02 * plot_width <= i.bbox.center.x <= x_max + 0.02 * plot_width
+        and axis_y - 0.2 * i.bbox.width <= i.bbox.y1 <= axis_y + 1.5 * i.bbox.width
     ]
     if len(candidates) < 2:
         return []
+    tolerance = 0.35 * median(i.bbox.width for i in candidates)
     rows: list[list] = []
     for item in sorted(candidates, key=lambda i: i.bbox.y1):
-        if rows and abs(item.bbox.y1 - rows[-1][0].bbox.y1) <= 20.0:
+        if rows and abs(item.bbox.y1 - rows[-1][0].bbox.y1) <= tolerance:
             rows[-1].append(item)
         else:
             rows.append([item])
@@ -2671,7 +3656,50 @@ def _split_grid_by_spines(image, region: BBox) -> Optional[list[BBox]]:
     _flush_rows()
     if len(row_bounds) < 2:
         return None
-    cuts = [float(y1r)] + sorted(row_bounds) + [float(y2r)]
+
+    # ---- 列边界（跨行真脊）：x 聚类，簇 y 覆盖 ≥60% 框高、严格跨越某条
+    # 行边界（两侧各 ≥20px 余量）、且段端点连续（最大段间隙 <60px——
+    # 真脊切段后端点相接；三行对齐的柱/茎列在行边界带留空隙，柱底=轴线
+    # 也无下侧余量——单图全框线+柱组合因此不会误判为网格）
+    col_bounds: list[float] = []
+    col_spans: list[tuple[float, float, float]] = []
+    vcluster: list[tuple[float, float, float]] = []
+
+    def _flush_cols() -> None:
+        if vcluster:
+            y_lo = min(s[1] for s in vcluster)
+            y_hi = max(s[2] for s in vcluster)
+            spans = sorted((s[1], s[2]) for s in vcluster)
+            gaps = [spans[i + 1][0] - spans[i][1] for i in range(len(spans) - 1)]
+            if (y_hi - y_lo >= 0.6 * h_px
+                    and any(y_lo < b - 20.0 and y_hi > b + 20.0 for b in row_bounds)
+                    and max(gaps, default=0.0) < 60.0):
+                center = float(np.mean([s[0] for s in vcluster]))
+                col_bounds.append(center)
+                col_spans.append((center, y_lo, y_hi))
+
+    for seg in sorted(v_segs):
+        if vcluster and seg[0] - vcluster[-1][0] <= 12.0:
+            vcluster.append(seg)
+        else:
+            _flush_cols()
+            vcluster = [seg]
+    _flush_cols()
+    if not col_bounds:
+        return None
+    # 横线只有在多列竖脊都延续到它的上下两侧时才是内部行分界。
+    # 外框底轴没有下方竖脊，不能把旋转类别文字/图注另切成数据行。
+    # 先保留原始至少两条横线门，再验证内部边界，避免单条网格线造出多图。
+    crossing_margin = .02 * h_px
+    internal_rows = []
+    for boundary in row_bounds:
+        crossing = [x for x, top, bottom in col_spans
+                    if top < boundary - crossing_margin and bottom > boundary + crossing_margin]
+        if crossing and max(crossing) - min(crossing) >= .15 * w_px:
+            internal_rows.append(boundary)
+    if not internal_rows:
+        return None
+    cuts = [float(y1r)] + sorted(internal_rows) + [float(y2r)]
     bands: list[list[float]] = [[cuts[i], cuts[i + 1]] for i in range(len(cuts) - 1)]
     # 矮带并入相邻行（框边残余/装饰线假边界）；不足 2 行不是网格
     min_h = max(36.0, 0.12 * h_px)
@@ -2680,9 +3708,9 @@ def _split_grid_by_spines(image, region: BBox) -> Optional[list[BBox]]:
     for band in bands:
         if band[1] - band[0] < min_h:
             if rows:
-                rows[-1][1] = band[1]      # 中部矮带并入上一行
+                rows[-1][1] = band[1]
             else:
-                pending = band             # 头部残余并入下一行
+                pending = band
             continue
         if pending is not None:
             band[0] = pending[0]
@@ -2695,40 +3723,10 @@ def _split_grid_by_spines(image, region: BBox) -> Optional[list[BBox]]:
             return None
     if len(rows) < 2:
         return None
-    # 共享边界线两行共用：相邻行 band 在边界处各扩 4px——上一行才能含到
-    # 自己的底轴线（轴线检测器在 X 线缺失时会丢弃已检出的 Y 线导致整panel
-    # 空手）。4px 重叠的 marker 双取风险可忽略（实测边界 ±4pt 内 marker 2.5%）
+    # 共享边界两行各保留既有 4px 重叠，使上一行保留完整底轴线。
     for i in range(len(rows) - 1):
         rows[i][1] += 4.0
         rows[i + 1][0] -= 4.0
-
-    # ---- 列边界（跨行真脊）：x 聚类，簇 y 覆盖 ≥60% 框高、严格跨越某条
-    # 行边界（两侧各 ≥20px 余量）、且段端点连续（最大段间隙 <60px——
-    # 真脊切段后端点相接；三行对齐的柱/茎列在行边界带留空隙，柱底=轴线
-    # 也无下侧余量——单图全框线+柱组合因此不会误判为网格）
-    col_bounds: list[float] = []
-    vcluster: list[tuple[float, float, float]] = []
-
-    def _flush_cols() -> None:
-        if vcluster:
-            y_lo = min(s[1] for s in vcluster)
-            y_hi = max(s[2] for s in vcluster)
-            spans = sorted((s[1], s[2]) for s in vcluster)
-            gaps = [spans[i + 1][0] - spans[i][1] for i in range(len(spans) - 1)]
-            if (y_hi - y_lo >= 0.6 * h_px
-                    and any(y_lo < b - 20.0 and y_hi > b + 20.0 for b in row_bounds)
-                    and max(gaps, default=0.0) < 60.0):
-                col_bounds.append(float(np.mean([s[0] for s in vcluster])))
-
-    for seg in sorted(v_segs):
-        if vcluster and seg[0] - vcluster[-1][0] <= 12.0:
-            vcluster.append(seg)
-        else:
-            _flush_cols()
-            vcluster = [seg]
-    _flush_cols()
-    if not col_bounds:
-        return None
     # 贴近框边的边界（首列 Y 轴线/末列右框线）不作分隔；贴距 <15% 宽的
     # 相邻边界并簇（防双线边框多切）
     seps: list[float] = []
@@ -2798,7 +3796,13 @@ def _split_columns_by_spines(image, region: BBox) -> list[BBox]:
             span = centers[j] - centers[i]
             if 0.12 * width <= span <= 0.7 * width:
                 columns.append((centers[i], centers[j]))
-                i = j
+                if (j + 1 < len(centers)
+                        and centers[j + 1] - centers[j] < 0.15 * width
+                        and any(0.12 * width <= centers[k] - centers[j + 1] <= 0.7 * width
+                                for k in range(j + 2, len(centers)))):
+                    i = j + 1
+                else:
+                    i = j
                 break
         else:
             i += 1
@@ -2824,7 +3828,23 @@ def _split_columns_by_spines(image, region: BBox) -> list[BBox]:
     else:
         y2_cut = region.y2
     out: list[BBox] = []
-    for (a, b), margin in zip(columns, columns_margin):
+    for idx, (a, b) in enumerate(columns):
+        base_m = min(0.06 * width, 0.25 * (b - a))
+        if idx == 0:
+            left_m = a if a <= 0.15 * width else max(base_m, 2.0)
+        else:
+            gap_left = a - columns[idx - 1][1]
+            left_m = (max(min(0.08 * width, 0.25 * (b - a), 0.75 * gap_left), 2.0)
+                      if gap_left > 0 else max(min(base_m, 0.4 * gap_left), 2.0))
+        if idx + 1 < len(columns):
+            gap_right = columns[idx + 1][0] - b
+            right_m = (max(min(base_m, 0.25 * gap_right), 2.0)
+                       if gap_right > 0 else max(min(base_m, 0.4 * gap_right), 2.0))
+        else:
+            right_m = max(base_m, 2.0)
+        out.append(BBox(region.x1 + max(0.0, a - left_m), region.y1,
+                        region.x1 + min(width, b + right_m), y2_cut))
+    if False:
         out.append(BBox(region.x1 + max(0, a - margin), region.y1,
                         region.x1 + min(width, b + margin), y2_cut))
     return out

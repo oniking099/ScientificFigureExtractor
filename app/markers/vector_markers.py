@@ -26,7 +26,8 @@ _STRICT_SHAPE_MIN, _STRICT_SHAPE_MAX = 1.8, 3.0
 
 
 def extract_pdf_markers(pdf_page, transform: CropTransform,
-                        panel_px: Optional[tuple] = None) -> list[MarkerCandidate]:
+                        panel_px: Optional[tuple] = None, *,
+                        excluded_paths=()) -> list[MarkerCandidate]:
     """提取 page 上落在目标区域内的矢量 marker，转 analysis 像素坐标。
 
     pdf_page: fitz page 对象；transform: pt→px 变换；
@@ -46,7 +47,10 @@ def extract_pdf_markers(pdf_page, transform: CropTransform,
         return []
     clip = transform.clip_pt or transform.bbox_pt
     scale = transform.scale
-    for d in drawings:
+    excluded_paths = set(excluded_paths)
+    for path_id, d in enumerate(drawings):
+        if path_id in excluded_paths:
+            continue
         dtype = d.get("type", "")
         items = d.get("items") or []
         has_rect = any(i[0] in ("re", "qu") for i in items)
@@ -82,7 +86,9 @@ def extract_pdf_markers(pdf_page, transform: CropTransform,
         px = (cx_pt - clip[0]) * scale
         py = (cy_pt - clip[1]) * scale
         if panel_px is not None:
-            if not (panel_px[0] - 4 <= px <= panel_px[2] + 4 and panel_px[1] - 4 <= py <= panel_px[3] + 4):
+            margin = .05 * min(w_pt, h_pt) * scale
+            if not (panel_px[0] - margin <= px <= panel_px[2] + margin
+                    and panel_px[1] - margin <= py <= panel_px[3] + margin):
                 continue
         color = _to_bgr(d.get("fill") or d.get("color"))
         w_px, h_px = w_pt * scale, h_pt * scale
@@ -120,6 +126,13 @@ def _classify_vector_shape(d, w_pt: float, h_pt: float) -> str:
     if len(lines) == 3 and not curves:
         return "triangle"
     if len(lines) == 4:
+        # A thin diagonal hatch strip can have a nearly square bounding box.
+        # Its actual polygon area is small; the box alone is not a symbol.
+        vertices = [line[1] for line in lines]
+        area = abs(sum(a.x * b.y - b.x * a.y
+                       for a, b in zip(vertices, vertices[1:] + vertices[:1]))) / 2
+        if area < .25 * w_pt * h_pt:
+            return "unknown"
         return "square" if 0.6 <= aspect <= 1.7 else "unknown"
     if curves and lines:
         return "circle"

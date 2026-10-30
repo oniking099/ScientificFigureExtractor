@@ -39,11 +39,16 @@ def gridline_positions(group: Optional[AxisGroup]) -> list[float]:
 
 
 def compute_isolation_bbox(panel: Panel) -> tuple[float, float, float, float]:
-    """隔离框：量程边界（刻度范围）± 边距，夹在 panel bbox 内。
+    """优先使用实际检测的绘图区，不把首末标签当作量程边界。
 
-    无刻度（轴失败）→ 点分布 extent ± 边距；无点 → 整个 panel bbox。
+    旧工程无绘图区信息时保留兼容回退；人工隔离框由调用者优先使用。
     """
     px1, py1, px2, py2 = panel.bbox_analysis
+    if panel.plot_bbox_analysis is not None:
+        x1, y1, x2, y2 = panel.plot_bbox_analysis
+        box = (max(x1, px1), max(y1, py1), min(x2, px2), min(y2, py2))
+        if box[0] < box[2] and box[1] < box[3]:
+            return box
     xs = _tick_pixels(panel.group("x"))
     ys = []
     for g in panel.axis_groups:
@@ -123,7 +128,7 @@ def snap_points_to_gridlines(panel: Panel) -> int:
     changed = 0
     for series in panel.series:
         for point in series.points:
-            if manual_locked(point):
+            if manual_locked(point) or point.extra.get("layer") == "bar":
                 continue
             nearest = min(lines, key=lambda lx: abs(lx - point.pixel_x))
             dx = nearest - point.pixel_x

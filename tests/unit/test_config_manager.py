@@ -21,7 +21,7 @@ def test_load_default_and_dotted_get(default_config_path, tmp_path):
     mgr = ConfigManager(default_path=default_config_path, user_path=tmp_path / "none.yaml")
     assert mgr.get("app.name") == "ScientificFigureExtractor"
     assert mgr.get("compute.mode") in ("auto", "cpu", "gpu")
-    assert mgr.get("llm.enabled") is False
+    assert mgr.get("llm.enabled") is True
     assert mgr.get("not.exists", "fallback") == "fallback"
 
 
@@ -32,7 +32,7 @@ def test_user_override_deep_merge(default_config_path, tmp_path):
     assert mgr.get("compute.mode") == "gpu"
     assert mgr.get("compute.allow_fallback") is True  # 未覆盖项保留默认
     assert mgr.get("llm.model") == "gpt-x"
-    assert mgr.get("llm.enabled") is False
+    assert mgr.get("llm.enabled") is True
 
 
 def test_config_hash_stable_and_sensitive(default_config_path, tmp_path):

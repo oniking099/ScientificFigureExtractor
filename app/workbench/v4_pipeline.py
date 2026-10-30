@@ -1,11 +1,10 @@
-"""【V4 Phase 1】取点后处理编排：隔离 → 延长线吸附 → 数量校验 → 排序 → 重算。
+"""取点后处理编排：隔离 → 数量校验 → 排序 → 必要时重算。
 
-engine 主分析链零改动；由 workbench 后台线程在 analyze_target 之后调用
-（V4 方案 §八 Phase 1）。确定性：全部为纯几何/排序操作，双跑结果一致。
+由 workbench 后台线程在 analyze_target 之后调用。参考刻度不能改变真实
+对象的像素坐标；纯折线的指定X采样由对应提取器完成，不在这里挪动点。
 
-颜色标记元数据（方案 §5.5）：cv_snapped（紫）在此写入；隔离剔除点进
-panel.warnings 留痕（含完整像素/数值记录，可追溯）；suggest_delete（红）
-由数量校验写入。人工锁死的点全程不动。
+隔离剔除点进 panel.warnings 留痕；同X区间多点仅作数量提示，
+不能生成删除建议。人工锁死的点全程不动。
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from typing import Optional
 
 from .cardinality import cardinality_warnings
 from .crop_isolation import (compute_isolation_bbox, manual_locked,
-                             snap_points_to_gridlines,
                              sort_series_points_by_x, split_outside_isolation)
 from .models import Panel
 
@@ -86,21 +84,19 @@ def _switch(name: str, default: bool = True) -> bool:
 
 
 def post_process_panel(panel: Panel, engine=None) -> dict:
-    """单 panel 后处理（幂等：重复调用不重复剔除/吸附位移）。
+    """单 panel 后处理（保留实际位置，重复调用不重复剔除）。
 
     v4.crop_isolation=false 时跳过隔离剔除（风险表1 回滚路径：
     关裁剪=退回现有整 panel 分析）。
     """
-    stats: dict = {"removed": 0, "snapped": 0, "dups": 0}
+    stats: dict = {"removed": 0, "snapped": 0, "dups": 0, "multiple_slots": 0}
     if panel.isolation_bbox is None and _switch("crop_isolation"):
         panel.isolation_bbox = compute_isolation_bbox(panel)
     stats["removed"] = _apply_isolation(panel) if _switch("crop_isolation") else 0
-    stats["snapped"] = snap_points_to_gridlines(panel)
     before = len(panel.warnings)
     panel.warnings.extend(cardinality_warnings(panel))
-    dup_warns = [w for w in panel.warnings[before:]
-                 if w.get("code") == "POINT_DUPLICATE_SUSPECT"]
-    stats["dups"] = len(dup_warns)
+    stats["multiple_slots"] = sum(w.get("count", 0) for w in panel.warnings[before:]
+                                  if w.get("code") == "POINT_SLOT_MULTIPLE")
     sort_series_points_by_x(panel)
     if engine is not None and (stats["snapped"] or stats["removed"]):
         engine.recalc.recompute_panel(panel)
@@ -109,7 +105,7 @@ def post_process_panel(panel: Panel, engine=None) -> dict:
 
 def post_process_target(target, engine=None) -> str:
     """整目标后处理，返回说人话摘要（状态栏/日志用）。"""
-    total = {"removed": 0, "snapped": 0, "dups": 0}
+    total = {"removed": 0, "snapped": 0, "dups": 0, "multiple_slots": 0}
     for panel in target.panels:
         stats = post_process_panel(panel, engine=engine)
         for key in total:
@@ -119,8 +115,8 @@ def post_process_target(target, engine=None) -> str:
         parts.append(f"隔离剔除污染点 {total['removed']} 个")
     if total["snapped"]:
         parts.append(f"延长线吸附 {total['snapped']} 点（x 锁定刻度）")
-    if total["dups"]:
-        parts.append(f"疑似重复 {total['dups']} 处（已标建议删除）")
+    if total["multiple_slots"]:
+        parts.append(f"{total['multiple_slots']} 处X参考区间有多个点（已保留，按实际对象核对）")
     if parts:
         return "V4 后处理：" + "，".join(parts)
     return "V4 后处理：无需修正"

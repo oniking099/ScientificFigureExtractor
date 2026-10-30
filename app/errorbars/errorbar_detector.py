@@ -30,6 +30,135 @@ class ErrorbarDetector:
     def __init__(self, cap_width_ratio: float = 1.6) -> None:
         self._cap_ratio = cap_width_ratio
 
+    def detect_bar(self, image, bbox, plot) -> Optional[ErrorbarPixels]:
+        """Read a thin stem/cap relative to body fill, never follow the body itself."""
+        capless = self._capless_bar_stem(image, bbox, plot)
+        if capless is not None:
+            return capless
+        left, top, right, bottom = bbox
+        width = right-left
+        cx, cy = int(round((left+right)/2)), int(round(top))
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        half = max(2, int(.23*width))
+        lo, hi = max(0,cx-half), min(gray.shape[1],cx+half+1)
+        center_half = max(1, int(round(.02*width)))
+        gap_limit = max(1, int(round(.02*width)))
+        contrast = max(4., .06*float(np.ptp(gray)))
+        endpoints = []
+        for direction, limit in ((-1, int(plot.y1)), (1, min(int(bottom),int(plot.y2)))):
+            gap = 0
+            samples = []
+            for y in range(cy+direction, limit, direction):
+                if not 0 <= y < gray.shape[0]:
+                    break
+                row = gray[y,lo:hi]
+                mask = row < float(np.percentile(row,80))-contrast
+                count = int(mask.sum())
+                mid = cx-lo
+                centered = mask[max(0,mid-center_half):mid+center_half+1].any()
+                # Cross the horizontal body edge, but not a filled vertical body.
+                if abs(y-cy) <= max(2, .035*width) and (count > .4*width or np.median(row)<contrast):
+                    continue
+                if centered and 0 < count < .4*width:
+                    gap = 0
+                    samples.append((y, count))
+                else:
+                    gap += 1
+                    if gap > gap_limit:
+                        break
+            # Thick/antialiased caps represent their center, not the farthest
+            # dark edge, which systematically inflates both error lengths.
+            cap_rows = []
+            if samples:
+                stem_width = float(np.percentile([count for _, count in samples], 25))
+                minimum = max(3., .05*width, self._cap_ratio*stem_width)
+                cap_rows = [y for y, count in samples if count >= minimum]
+            if cap_rows:
+                terminal = [cap_rows[-1]]
+                for y in reversed(cap_rows[:-1]):
+                    if abs(y-terminal[-1]) > 1:
+                        break
+                    terminal.append(y)
+                endpoints.append(float(np.mean(terminal)))
+            else:
+                endpoints.append(None)
+        upper, lower = endpoints
+        if upper is None and lower is None:
+            return None
+        return ErrorbarPixels(center=Point(float(cx),float(top)), upper_y=upper,
+                              lower_y=lower, symmetric=False, has_caps=True, confidence=.85)
+
+    @staticmethod
+    def _capless_bar_stem(image, bbox, plot) -> Optional[ErrorbarPixels]:
+        """Two observed ends of one thin stroke, allowing contrast reversal at a bar top."""
+        left, top, right, bottom = bbox
+        width = right-left
+        cx, cy = int(round((left+right)/2)), int(round(top))
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        half = max(2, int(.23*width))
+        lo, hi = max(0,cx-half), min(gray.shape[1],cx+half+1)
+        if hi-lo < 3:
+            return None
+        contrast = max(4., .06*float(np.ptp(gray)))
+        center_half = max(1, int(round(.04*width)))
+        mid = cx-lo
+        scans, colors, cap_flags, ends = [], [], [], []
+        for direction, limit in ((-1,int(plot.y1)),(1,min(int(bottom),int(plot.y2)))):
+            samples, shades, strengths, widths, gap = [], [], [], [], 0
+            terminated = False
+            for y in range(cy+direction, limit, direction):
+                if not 0 <= y < gray.shape[0]:
+                    break
+                row = gray[y,lo:hi].astype(float)
+                background = float(np.median([row[0],row[-1]]))
+                mask = np.abs(row-background) > contrast
+                center = mask[max(0,mid-center_half):mid+center_half+1]
+                count = int(mask.sum())
+                if abs(y-cy) <= max(2,.05*width) and count > .4*width:
+                    continue
+                if center.any() and 0 < count < .65*width:
+                    middle = row[max(0,mid-center_half):mid+center_half+1]
+                    strongest = int(np.argmax(np.abs(middle-background)))
+                    samples.append(y)
+                    shades.append(middle[strongest])
+                    strengths.append(abs(middle[strongest]-background))
+                    widths.append(count)
+                    gap=0
+                else:
+                    gap+=1
+                    if gap > max(1,round(.02*width)):
+                        terminated = True
+                        break
+            if not terminated:
+                # Reaching the image/plot/body boundary does not observe a stroke end.
+                return None
+            # Endpoints follow the stroke's visible edge, not its faint resampling fringe.
+            if strengths:
+                threshold=max(contrast,.5*float(np.percentile(strengths,75)))
+                measured=[(y,w) for y,w,strength in zip(samples,widths,strengths) if strength>=threshold]
+                samples=[y for y,_ in measured]
+            else:
+                measured=[]
+            caps=[]
+            if measured:
+                cap_width=max(3.,.12*width,1.6*float(np.percentile([w for _,w in measured],25)))
+                cap_rows=[y for y,w in measured if w>=cap_width]
+                if cap_rows and abs(cap_rows[-1]-samples[-1])<=max(2,.06*width):
+                    caps=[cap_rows[-1]]
+                    for y in reversed(cap_rows[:-1]):
+                        if abs(y-caps[-1])>1:
+                            break
+                        caps.append(y)
+            cap_flags.append(bool(caps))
+            ends.append(float(np.mean(caps)) if caps else (float(samples[-1]) if samples else None))
+            scans.append(samples); colors.append(shades)
+        if (not all(scans) or sum(map(len,scans)) < max(3,.08*width)
+                or abs(float(np.median(colors[0]))-float(np.median(colors[1]))) > 3*contrast):
+            return None
+        return ErrorbarPixels(center=Point(float(cx),float(top)),
+                              upper_y=ends[0],lower_y=ends[1],
+                              symmetric=False,has_caps=any(cap_flags),confidence=.85 if any(cap_flags) else .75)
+
     def detect_at(
         self,
         image: np.ndarray,

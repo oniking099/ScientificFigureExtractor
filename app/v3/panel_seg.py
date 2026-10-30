@@ -27,6 +27,58 @@ class SegResult:
     evidence_log: list[str]
 
 
+def independent_xy_frames(image: np.ndarray, items) -> list[BBox]:
+    """Separate L-shaped axes, each supported by its own X row and numeric Y column.
+
+    A connected baseline, a bar/error stem, and a legend without ticks cannot
+    establish another coordinate system. All spatial thresholds scale with the crop.
+    """
+    import cv2
+    import re
+    h, w = image.shape[:2]
+    if not items or min(h, w) < 20:
+        return []
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
+    mask = (gray < 160).astype(np.uint8)
+    horizontal = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((1, max(1, round(.18*w))), np.uint8))
+    vertical = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((max(1, round(.18*h)), 1), np.uint8))
+    hs = cv2.connectedComponentsWithStats(horizontal, 8)[2][1:]
+    vs = cv2.connectedComponentsWithStats(vertical, 8)[2][1:]
+    frames = []
+    for x, y, width, height, _ in hs:
+        if height > .015*h:
+            continue
+        spines = [(vx+vw/2, vy) for vx, vy, vw, vh, _ in vs
+                  if vw <= .012*w and abs(vx-x) <= .012*w
+                  and abs(vy+vh-(y+height)) <= .025*h and vh >= .18*h]
+        if not spines:
+            continue
+        left, top = min(spines, key=lambda xy: abs(xy[0]-x))
+        bottom = y + (height-1)/2
+        right = x+width-1
+        ys = [i for i in items if top-.03*h <= i.bbox.center.y <= bottom+.03*h
+              and left-.08*w <= i.bbox.x2 <= left+.004*w
+              and re.fullmatch(r"[+−-]?\d+(?:[.,]\d+)?[−-]?", i.text.strip())]
+        xs = [i for i in items if left <= i.bbox.center.x <= right
+              and bottom <= i.bbox.center.y <= bottom+.12*h and i.text.strip()]
+        if (len(ys) < 2 or len(xs) < 2
+                or max(i.bbox.center.y for i in ys)-min(i.bbox.center.y for i in ys) < .2*(bottom-top)):
+            continue
+        frames.append(BBox(float(left),float(top),float(right),float(bottom)))
+    if len(frames) < 2:
+        return []
+    columns = sorted(frames, key=lambda box: box.x1)
+    if all(b.x1-a.x2 >= .035*w and abs(a.y2-b.y2) <= .04*h
+           for a,b in zip(columns,columns[1:])):
+        return columns
+    rows = sorted(frames, key=lambda box: box.y1)
+    if all(b.y1-a.y2 >= .035*h
+           and min(a.x2,b.x2)-max(a.x1,b.x1) >= .7*min(a.width,b.width)
+           for a,b in zip(rows,rows[1:])):
+        return rows
+    return []
+
+
 def _ink_profile(image: np.ndarray, axis: int) -> np.ndarray:
     """非背景墨量沿轴投影（0=x 剖面按列求和，1=y 剖面按行求和），归一化。"""
     if image.ndim == 3:

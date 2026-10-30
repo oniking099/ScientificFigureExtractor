@@ -29,13 +29,23 @@ class DocumentPage(QWidget):
     auto_discover_requested = Signal(int)
     target_created = Signal(object)           # ExtractionTarget
     legend_selected = Signal(int, tuple)      # 【E3b】图例补充框选（page_no, bbox_pt）
+    information_selected = Signal(int, tuple)
+    information_cancelled = Signal()
 
     def __init__(self, engine: WorkbenchEngine, parent=None) -> None:
         super().__init__(parent)
         self._engine = engine
         self._doc: Optional[Document] = None
         self._view_dpi = VIEW_DPI
+        self._information_mode = False
+        self._information_candidate = None
+        self._information_rect = None
         self._build_ui()
+        from PySide6.QtGui import QShortcut, QKeySequence
+        self._cancel_information_shortcut = QShortcut(QKeySequence("Esc"), self)
+        self._cancel_information_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._cancel_information_shortcut.activated.connect(self.cancel_information_mode)
+        self.btn_select.toggled.connect(self._information_selection_toggled)
 
     # ------------------------------------------------------------------ UI
 
@@ -57,13 +67,32 @@ class DocumentPage(QWidget):
         self.btn_search = QPushButton("搜索")
         self.btn_select = QPushButton("框选图表区域")
         self.btn_select.setCheckable(True)
-        self.btn_auto = QPushButton("自动发现本页图表…")
+        self.btn_auto = QPushButton("发现本页图表…")
         self.btn_select.setStyleSheet("QPushButton:checked { background: #f0ad4e; }")
         for widget in (self.btn_prev, self.page_combo, self.btn_next, self.zoom_combo,
-                       self.search_combo, self.btn_search, self.btn_select, self.btn_auto):
+                       self.search_combo, self.btn_search):
             toolbar.addWidget(widget)
         toolbar.addStretch(1)
         layout.addLayout(toolbar)
+        selection_bar = QHBoxLayout()
+        for widget in (self.btn_select, self.btn_auto):
+            selection_bar.addWidget(widget)
+        selection_bar.addStretch(1)
+        layout.addLayout(selection_bar)
+
+        self.information_bar = QWidget()
+        info_layout = QHBoxLayout(self.information_bar)
+        info_layout.setContentsMargins(0, 0, 0, 0)
+        self.information_hint = QLabel("框选要补充的图注、图例或其他文字，可切换页码。")
+        self.btn_information_confirm = QPushButton("确认补充")
+        self.btn_information_cancel = QPushButton("取消")
+        info_layout.addWidget(self.information_hint, 1)
+        info_layout.addWidget(self.btn_information_confirm)
+        info_layout.addWidget(self.btn_information_cancel)
+        self.information_bar.hide()
+        layout.addWidget(self.information_bar)
+        self.btn_information_confirm.clicked.connect(self.confirm_information_selection)
+        self.btn_information_cancel.clicked.connect(self.cancel_information_mode)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self.thumbnails = QListWidget()
@@ -76,7 +105,7 @@ class DocumentPage(QWidget):
         splitter.setSizes([150, 900])
         layout.addWidget(splitter, stretch=1)
 
-        self.hint = QLabel("提示：浏览到目标图表所在页 → 点「框选图表区域」拖出矩形（第②步）；或点「自动发现」由机器列出候选。")
+        self.hint = QLabel("框选图表后自动定标；需要时在定标页或取点页切换人工。共享刻度请一起框入。")
         self.hint.setStyleSheet("color: gray;")
         layout.addWidget(self.hint)
 
@@ -95,6 +124,7 @@ class DocumentPage(QWidget):
 
     def load_document(self, doc: Document) -> None:
         self._doc = doc
+        self.cancel_information_mode()
         self.page_combo.blockSignals(True)
         self.page_combo.clear()
         self.page_combo.addItems([str(i + 1) for i in range(doc.page_count)])
@@ -122,6 +152,8 @@ class DocumentPage(QWidget):
     def _goto(self, page_no: int) -> None:
         if self._doc is None or page_no < 1 or page_no > self._doc.page_count:
             return
+        if self._information_mode:
+            self._clear_information_selection()
         self._page_no = page_no
         image = self._doc.render_page(page_no, self._view_dpi)
         self.viewer.set_image(image)
@@ -169,15 +201,77 @@ class DocumentPage(QWidget):
 
     def enter_legend_mode(self) -> None:
         """【E3b】图例补充框选模式：框选只上报区域、不建目标（主窗口消费）。"""
+        self.cancel_information_mode()
         self._legend_mode = True
         self.btn_select.setChecked(True)
         self.hint.setText("图例框选模式：请在原文中框选图例区域（成排系列名文字）…")
+
+    def enter_information_mode(self, role: str = "") -> None:
+        self._legend_mode = False
+        self._information_mode = True
+        self._clear_information_selection()
+        self.information_bar.show()
+        for widget in (self.btn_select, self.btn_auto,
+                       self.search_combo, self.btn_search):
+            widget.hide()
+        self.btn_select.setChecked(True)
+        self.hint.setText("框好后点击“确认补充”，自动识别并返回原页面；Esc 取消。")
+
+    def _clear_information_selection(self) -> None:
+        self._information_candidate = None
+        if self._information_rect is not None:
+            try:
+                scene = self._information_rect.scene()
+                if scene is not None:
+                    scene.removeItem(self._information_rect)
+            except RuntimeError:
+                pass  # Changing PDF page deletes its old scene items.
+            self._information_rect = None
+        self.btn_information_confirm.setEnabled(False)
+        self.information_hint.setText("框选要补充的图注、图例或其他文字，可切换页码。")
+
+    def _finish_information_mode(self) -> None:
+        self._information_mode = False
+        self.btn_select.setChecked(False)
+        self._clear_information_selection()
+        self.information_bar.hide()
+        for widget in (self.btn_select, self.btn_auto,
+                       self.search_combo, self.btn_search):
+            widget.show()
+
+    def confirm_information_selection(self) -> None:
+        if not self._information_mode or self._information_candidate is None:
+            return
+        page_no, bbox_pt = self._information_candidate
+        self._finish_information_mode()
+        self.hint.setText("已确认补充信息，返回原页面后自动识别。")
+        self.information_selected.emit(page_no, bbox_pt)
+
+    def cancel_information_mode(self) -> None:
+        if self._information_mode:
+            self._finish_information_mode()
+            self.hint.setText("已取消补充信息框选。")
+            self.information_cancelled.emit()
+
+    def _information_selection_toggled(self, checked: bool) -> None:
+        if not checked and self._information_mode:
+            self.cancel_information_mode()
 
     def _on_rubber(self, x1: float, y1: float, x2: float, y2: float) -> None:
         if self._doc is None:
             return
         scale = self._view_dpi / 72.0
         bbox_pt = (x1 / scale, y1 / scale, x2 / scale, y2 / scale)
+        if self._information_mode:
+            import math
+            if not all(math.isfinite(v) for v in bbox_pt) or x2 <= x1 or y2 <= y1:
+                return
+            self._clear_information_selection()
+            self._information_candidate = (self._page_no, bbox_pt)
+            self._information_rect = self.viewer.add_rect(x1, y1, x2, y2, color="#2ecc71")
+            self.btn_information_confirm.setEnabled(True)
+            self.information_hint.setText("已框选，可重新拖框；点击“确认补充”后返回原页面。")
+            return
         if getattr(self, "_legend_mode", False):
             # 【E3b】图例框选：专用信号上报区域（不与建目标流程混淆）
             self._legend_mode = False
@@ -190,10 +284,11 @@ class DocumentPage(QWidget):
         target = self._engine.create_manual_target(
             self._page_no, bbox_pt, kind="chart",
         )
+        target.extraction_mode = "auto"
         self.btn_select.setChecked(False)
         self.manual_selected.emit(self._page_no, bbox_pt)
         self.target_created.emit(target)
-        self.hint.setText("已创建目标——正在自动判型并分析（无需选择类型）…")
+        self.hint.setText("已创建目标——正在自动定标；结果不准确时可在定标页选择人工定标。")
 
     def _auto_discover(self) -> None:
         self.auto_discover_requested.emit(self._current_page)
