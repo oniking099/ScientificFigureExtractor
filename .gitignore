@@ -9,7 +9,7 @@ dist/
 build/
 *.spec
 config/user.yaml
-.pytest_tmp/
+.tmp/
 .deps_stamp
 
 # V3 测试产物（大日志）
@@ -23,6 +23,8 @@ SFE安装器.exe
 
 
 # 【V4 发版】工具内部目录与本地大数据不入库
+# 测试产物/（2026-10-30）：GB 级真实工程+EXE 安装备份+人工截图，证据保留在磁盘、不入库
+测试产物/
 .mimosa/
 .repowiki/
 logs/
