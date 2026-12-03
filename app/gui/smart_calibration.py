@@ -7,7 +7,7 @@ from math import isfinite
 from PySide6.QtCore import QObject, Signal, QTimer
 
 from app.workbench.models import ExtractionTarget
-from app.workbench.smart_calibration import SmartCalibrationEdit
+from app.workbench.smart_calibration import SmartCalibrationEdit, review_scope_text
 
 
 class SmartCalibrationJobs(QObject):
@@ -103,7 +103,7 @@ class SmartCalibrationJobs(QObject):
                 message = f'子图 {edit.panel.label}：正在读取各轴并复核定标。'
             elif stage == 'unit':
                 edit.publish_unit(payload)
-                message = f'子图 {edit.panel.label}：模型复核完成，等待采用。'
+                message = f'子图 {edit.panel.label}：{review_scope_text(payload)}等待采用。'
             elif stage == 'done':
                 if edit.candidate is None:
                     raise ValueError('本次任务没有完整复核候选。')
@@ -140,7 +140,7 @@ class SmartCalibrationJobs(QObject):
             self._audit(edit, 'rejected', str(exc))
             self.changed.emit(edit.target, '智能定标未采用：' + str(exc))
             raise
-        self._audit(edit, 'adopted', '已采用当前子图的复核定标。')
+        self._audit(edit, 'adopted', review_scope_text(panel))
         self.changed.emit(edit.target, f'子图 {panel.label} 已采用智能定标。')
         return panel
 

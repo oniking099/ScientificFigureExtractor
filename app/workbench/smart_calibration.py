@@ -1,7 +1,7 @@
 """Stage reviewed calibration for one fixed panel until the user adopts it."""
 from copy import deepcopy
 import hashlib
-from math import isfinite
+from math import isclose, isfinite
 from pathlib import Path
 import re
 import uuid
@@ -16,6 +16,58 @@ STATE = 'smart_calibration_v1'
 
 def smart_state(panel):
     return panel.collection.get(STATE, {})
+
+
+def axis_hold_reason(axis):
+    from .models import ReviewState
+    if (axis.draft_ticks or axis.reference_page_ticks
+            or any(t.source == 'manual' or t.manual_fields or t.inputs for t in axis.ticks)
+            or axis.ticks and axis.review_state in (ReviewState.CONFIRMED, ReviewState.MANUAL_CORRECTED)):
+        return '已有人工或已确认刻度'
+    return ''
+
+
+def axis_name(group):
+    if group.role == 'x':
+        return '上 X 轴' if group.side == 'top' else 'X 轴'
+    return '右 Y 轴' if group.side == 'right' else '左 Y 轴'
+
+
+def review_scope_text(panel, *, proposed=False):
+    retained = smart_state(panel).get('retained_axes', {})
+    names = '、'.join(axis_name(g) for g in panel.axis_groups if g.group_id not in retained)
+    lines = [('拟更新' if proposed else '本次模型复核通过') + names + '。']
+    for group in panel.axis_groups:
+        if group.group_id in retained:
+            lines.append(f'保留 {axis_name(group)}原状（{retained[group.group_id]}）。')
+    return '\n'.join(lines)
+
+
+def _check_recalculated_points(before, revision, ids):
+    """The next normal recalculation must agree with the staged measurements."""
+    from .recalc import RecalcEngine, series_y_group
+    engine = RecalcEngine()
+    x = revision.group('x')
+    count = 0
+    for old_series, series in zip(before.series, revision.series):
+        y = series_y_group(revision, series)
+        roles = tuple(g.role.upper() for g in (x, y) if g and g.group_id in ids)
+        if not roles:
+            continue
+        for old, point in zip(old_series.points, series.points):
+            count += 1
+            checked = engine.recompute_point(deepcopy(point), x, y, roles=roles,
+                                             bounds=revision.plot_bbox_analysis or revision.bbox_analysis)
+            if (not isclose(checked.pixel_x, old.pixel_x, abs_tol=1e-7)
+                    or not isclose(checked.pixel_y, old.pixel_y, abs_tol=1e-7)
+                    or checked.extra.get('category_binding') != old.extra.get('category_binding')
+                    or checked.extra.get('manual_value_outside_plot') != old.extra.get('manual_value_outside_plot')):
+                raise ValueError('新定标会改变人工点的位置或类别归属，请先核对原图。')
+            for field in ('x_value', 'y_value', 'error', 'error_upper', 'error_lower'):
+                value = getattr(point, field)
+                if getattr(checked, field) != value or (value is None and getattr(old, field) is not None):
+                    raise ValueError('新定标无法一致重算已有点或误差，原结果已保留。')
+    return count
 
 
 def set_manual_axis_label(target, panel, group, label):
@@ -57,9 +109,12 @@ def calibration_digest(panel):
     for axis in axes:
         axis.pop('review_state', None)
         axis.pop('confidence', None)
-    return digest(dict(panel_id=panel.panel_id, bbox=panel.bbox_analysis,
-                       layout=panel.collection.get('smart_layout'),
-                       axes=axes))
+    identity = dict(panel_id=panel.panel_id, bbox=panel.bbox_analysis,
+                    layout=panel.collection.get('smart_layout'), axes=axes)
+    retained = smart_state(panel).get('retained_axes')
+    if retained:
+        identity['retained_axes'] = retained
+    return digest(identity)
 
 
 def _failure_trace_path(run, call, request_id):
@@ -151,7 +206,7 @@ class SmartCalibrationEdit:
         return (getattr(self.project, '_calibration_generation', 0),
                 getattr(self.target, '_calibration_generation', 0),
                 getattr(self.target, '_scope_revision', 0), getattr(self.panel, '_range_epoch', 0),
-                self.project.document_hash)
+                getattr(self.target, '_save_revision', 0), self.project.document_hash)
 
     def valid(self):
         return (not self.closed and any(t is self.target for t in self.project.targets)
@@ -181,16 +236,39 @@ class SmartCalibrationEdit:
         review = state.get('review') or {}
         visual = review.get('visual') or {}
         identity = calibration_digest(candidate)
-        ids = [g.group_id for g in candidate.axis_groups]
-        if (not self._fixed_geometry(candidate) or state.get('request_id') != self.request_id
+        retained = state.get('retained_axes', {})
+        if not isinstance(retained, dict):
+            raise ValueError('复核范围无效。')
+        if not self._fixed_geometry(candidate):
+            raise ValueError('本次复核的子图范围或轴身份发生变化。')
+        groups = [g for g in candidate.axis_groups if g.group_id not in retained]
+        ids = [g.group_id for g in groups]
+        if retained:
+            original = {g.group_id: g for g in self.panel.axis_groups}
+            if (not set(retained) < original.keys()
+                    or len(original) != len(candidate.axis_groups)
+                    or any(g.to_dict() != original[g.group_id].to_dict()
+                           for g in candidate.axis_groups if g.group_id in retained)
+                    or smart_state(self.panel).get('pending_source_changes')):
+                raise ValueError('保留轴或共享来源发生变化，无法单独采用。')
+            for axis_id in retained:
+                axis = original[axis_id]
+                if (axis.calibration_evidence.get('shared_source_id')
+                        or axis_id in self.panel.collection.get('calibration_source_overrides', {})):
+                    raise ValueError('保留轴依赖已有共享来源，请核对共享关系后再定标。')
+        audit = review.get('text') or {}
+        if state.get('requires_text_review') and audit.get('answer', {}).get('candidate_digest') != identity:
+            raise ValueError('文字复核与本次采用范围不一致。')
+        if (state.get('request_id') != self.request_id
                 or state.get('image_id') != self.image_id or tuple(state.get('scope', ())) != self.scope
                 or not candidate.collection.get('smart_layout', {}).get('unit')
                 or state.get('status') != 'reviewed' or any(s.points for s in candidate.series)
                 or state.get('candidate_digest') != identity or review.get('candidate_digest') != identity
                 or visual.get('status') != 'passed' or not ids or len(set(ids)) != len(ids)
                 or sorted(row.get('axis_id', '') for row in visual.get('passed_axes', [])) != sorted(ids)
-                or not all(validate_axis_group(g)[0] for g in candidate.axis_groups)):
+                or not all(validate_axis_group(g)[0] for g in groups)):
             raise ValueError('当前子图的轴、范围或复核证据不完整，旧定标保留。')
+        return set(ids)
 
     def publish_unit(self, candidate):
         if not self.valid():
@@ -199,8 +277,8 @@ class SmartCalibrationEdit:
         self.candidate = deepcopy(candidate)
         return True
 
-    def adopt(self):
-        """Only an explicit GUI adoption may cross the live-state boundary."""
+    def _prepare_adoption(self):
+        """Check and calculate the exact revision on a copy, including before confirmation."""
         from app.vlm.model_calibration import _recompute_selected
         from .figure_schema import FigureSchema
         from .calibration_adoption import smart_axis_digest
@@ -209,10 +287,12 @@ class SmartCalibrationEdit:
         if not self.valid() or self.candidate is None:
             raise ValueError('候选已过期或尚未完成，未采用。')
         candidate = self.candidate
-        self._check_review(candidate)
+        ids = self._check_review(candidate)
         revision = deepcopy(self.panel)
         manual_labels = _manual_labels(self.project, self.target, self.panel)
         for group, other in zip(revision.axis_groups, candidate.axis_groups):
+            if group.group_id not in ids:
+                continue
             if group.group_id in manual_labels and group.label != other.label:
                 raise ValueError('候选与当前人工轴名冲突，原定标和人工轴名保留。')
             locked = [t for t in group.ticks if t.source == 'manual' or t.manual_fields or t.inputs
@@ -225,37 +305,75 @@ class SmartCalibrationEdit:
                 'calibration_cleared', 'model_type', 'model_params', 'fit_error', 'confidence',
                 'calibration_evidence', 'pixel_to_value_cache', 'review_state'}, skip_equal=True)
         revision.collection['smart_layout'] = deepcopy(candidate.collection['smart_layout'])
+        revision.collection[STATE] = deepcopy(smart_state(candidate))
         if calibration_digest(revision) != calibration_digest(candidate):
             raise ValueError('候选与当前子图的人工轴设置不一致，旧定标保留。')
-        revision.collection[STATE] = deepcopy(smart_state(candidate))
-        revision.collection['calibration_state_v1'] = dict(axes={g.group_id: dict(
-            source='smart_model', adopted_by='human_selected', review_current=True,
-            human_check='pending', effective_digest=smart_axis_digest(g)) for g in revision.axis_groups})
-        revision.calibration_mode = 'auto'
+        partial = bool(smart_state(candidate).get('retained_axes'))
+        previous = revision.collection.get('calibration_state_v1', {}) if partial else {}
+        sources = previous.get('axes', {})
+        for g in revision.axis_groups:
+            if g.group_id in ids:
+                sources[g.group_id] = dict(source='smart_model', adopted_by='human_selected',
+                    review_current=True, human_check='pending', effective_digest=smart_axis_digest(g))
+        revision.collection['calibration_state_v1'] = dict(axes=sources)
+        if partial:
+            smart_state(revision)['retained_digests'] = {
+                g.group_id: smart_axis_digest(g) for g in revision.axis_groups if g.group_id not in ids}
+        else:
+            revision.calibration_mode = 'auto'
         if any(s.points and series_y_group(revision, s) is None for s in revision.series):
             raise ValueError('现有取点系列缺少明确的纵轴归属，原定标保留。')
-        _recompute_selected(revision, {g.group_id for g in revision.axis_groups})
-        schema = deepcopy(self.target.figure_schema) or FigureSchema(figure_no=self.target.figure_no)
+        if partial and revision.point_table.get('draft_rows'):
+            raise ValueError('当前子图有取点草稿，请先处理草稿再单独定标。')
+        try:
+            _recompute_selected(revision, ids)
+            count = _check_recalculated_points(self.panel, revision, ids)
+        except (ArithmeticError, TypeError) as exc:
+            raise ValueError('现有点或误差无法按新轴安全换算，原定标保留。') from exc
+        schema = deepcopy(self.target.figure_schema)
         for group in revision.axis_groups:
-            if group.role != 'y':
+            if group.role != 'y' or group.group_id not in ids:
                 continue
+            if schema is None:
+                schema = FigureSchema(figure_no=self.target.figure_no)
             metric = next((m for m in schema.metrics if m.get('panel_id') == self.panel_id
                            and m.get('axis_group_id') == group.group_id), None)
             if metric is None:
                 metric = dict(panel_id=self.panel_id, axis_group_id=group.group_id)
                 schema.metrics.append(metric)
             metric.update(name=group.label, unit=group.unit, axis=f'Y({group.side})')
+        return revision, schema, count
+
+    def adoption_summary(self):
+        revision, _, count = self._prepare_adoption()
+        return (review_scope_text(revision, proposed=True) +
+                f'\n涉及 {count} 个已有点。按新轴重算对应数值和误差，保留人工输入。')
+
+    def adopt(self):
+        """Only an explicit GUI adoption may cross the live-state boundary."""
+        revision, schema, _ = self._prepare_adoption()
+        before = deepcopy(self.panel)
+        prior_schema = self.target.figure_schema
+        prior_metrics = prior_schema.metrics if prior_schema is not None else None
         with self.pending.completing() as live:
             if not live:
                 raise ValueError('本次智能定标已撤回，未采用。')
             details = dict(target_id=self.target.target_id, panel_id=self.panel_id, request_id=self.request_id)
+            details['retained_axes'] = deepcopy(smart_state(revision).get('retained_axes', {}))
             with transaction(self.project, 'calibration.smart', 'human', details):
-                _merge_revision(self.panel, revision, skip_equal=True)
-                if self.target.figure_schema is None:
-                    self.target.figure_schema = schema
-                else:
-                    self.target.figure_schema.metrics = schema.metrics
-                invalidate(self.project, self.target)
+                try:
+                    _merge_revision(self.panel, revision, skip_equal=True)
+                    if prior_schema is None:
+                        self.target.figure_schema = schema
+                    elif prior_metrics != schema.metrics:
+                        prior_schema.metrics = schema.metrics
+                    invalidate(self.project, self.target)
+                except Exception:
+                    _merge_revision(self.panel, before, skip_equal=True)
+                    self.target.figure_schema = prior_schema
+                    if prior_schema is not None:
+                        prior_schema.metrics = prior_metrics
+                    raise
         self.closed = True
         return self.panel
 

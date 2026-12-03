@@ -1196,27 +1196,38 @@ class WorkbenchWindow(QMainWindow):
                     widget.setEnabled(False)
 
     def _review_smart_calibration(self, target, edit):
+        if self._smart_calibration_jobs.jobs.get(id(target)) is not edit:
+            return
         token = self._smart_operation_tokens.get(id(target))
         self._operation_status.phase(token, '复核完成，等待选择是否采用')
         panel = next((p for p in target.panels if p.panel_id == edit.panel_id), None)
-        if panel is None or not edit.valid():
+        if (panel is None or not edit.valid() or target is not self._active_target
+                or panel is not self._current_panel()):
             self._smart_calibration_jobs.cancel(target)
             return
-        count = sum(len(s.points) for s in panel.series)
+        try:
+            summary = edit.adoption_summary()
+        except ValueError as exc:
+            self._smart_calibration_jobs.cancel(target, f'智能定标停止：{exc}')
+            return
         box = QMessageBox(self)
         box.setWindowTitle('采用当前子图智能定标？')
-        box.setText(f'{display_identity(target)} · 子图 {panel.label}\n'
-            f'将替换本子图定标，保留现有 {count} 个点的位置、系列及人工修改；'
-            '非人工数值按新定标公式重算。其他子图保持不变。\n'
-            '采用后请人工核对定标；不会自动重新取点，可撤回、重做。')
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(f'{display_identity(target)} · 子图 {panel.label}\n{summary}\n'
+                    '采用后请对照原图核对。保留点位和系列，不自动取点，可撤回、重做。')
         box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
         box.setDefaultButton(QMessageBox.No)
         reframe = box.addButton('确认取点范围', QMessageBox.ActionRole)
         reframe.setEnabled(target is self._active_target and panel is self._current_panel())
         box.exec()
         clicked = box.clickedButton()
+        if self._smart_calibration_jobs.jobs.get(id(target)) is not edit:
+            return
         try:
-            if clicked is reframe:
+            if (target is not self._active_target or panel is not self._current_panel()
+                    or not edit.valid()):
+                self._smart_calibration_jobs.cancel(target, '智能定标候选已过期，未修改当前数据。')
+            elif clicked is reframe:
                 self._smart_calibration_jobs.cancel(target)
                 if target is self._active_target and panel is self._current_panel():
                     self.panel_reframe.request()
@@ -1229,8 +1240,9 @@ class WorkbenchWindow(QMainWindow):
             self._smart_calibration_jobs.cancel(target)
             self.statusBar().showMessage(f'智能定标未采用：{exc}；已有数据保留。', 10000)
         finally:
-            self._operation_status.finish(self._smart_operation_tokens.pop(id(target), None),
-                                          '已结束', '其他子图未修改')
+            if token is not None and self._smart_operation_tokens.get(id(target)) is token:
+                self._operation_status.finish(self._smart_operation_tokens.pop(id(target)),
+                                              '已结束', '其他子图未修改')
 
     def _busy(self, message: str, *, cancel_for_range=False):
         """Register a synchronous operation before freezing its input state."""

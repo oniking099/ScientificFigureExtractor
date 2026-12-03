@@ -87,12 +87,16 @@ def check_smart_visual(candidate, response, context):
 
 def smart_projection(candidate, context):
     from app.workbench.recalc import axis_model_of
+    from app.workbench.smart_calibration import smart_state
     from .calibration_context import _line
     import cv2
     image = context.images['analysis'].copy()
     rows = []
     box = candidate.bbox_analysis
+    retained = smart_state(candidate).get('retained_axes', {})
     for group in candidate.axis_groups:
+        if group.group_id in retained:
+            continue
         model = axis_model_of(group)
         line = _line(box, group.role, group.side)
         cv2.line(image, tuple(map(round, line[0])), tuple(map(round, line[1])), (230, 80, 0), 2)

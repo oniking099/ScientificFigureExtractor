@@ -255,6 +255,10 @@ def refresh_human_provenance(panel):
     for axis in panel.axis_groups:
         state=panel.collection.get('calibration_state_v1',{}).get('axes',{}).get(axis.group_id)
         current = smart_axis_digest(axis) if smart else axis_digest(axis)
+        if smart.get('retained_digests', {}).get(axis.group_id) == current:
+            # A preserved axis may carry the older non-smart digest format.
+            # Merely confirming its neighbour must not rewrite its provenance.
+            continue
         if state and state.get('effective_digest') != current:
             state.update(source='human_edit',review_current=False,effective_digest=current,human_check='edited')
             if smart:
@@ -284,7 +288,7 @@ def record_smart_source_choice(panel, axis_id, source_id):
 
 
 def smart_status_message(panel):
-    from .smart_calibration import smart_state, calibration_digest
+    from .smart_calibration import smart_state, calibration_digest, review_scope_text
     state = smart_state(panel)
     if not state:
         return ''
@@ -294,6 +298,9 @@ def smart_status_message(panel):
     if state.get('pending_source_changes'):
         return ('所选共享来源尚未采用，旧模型复核已失效；现有刻度和点位保留。'
                 + ('当前定标已人工确认。' if confirmed else '请核对当前定标后确认。'))
+    if (state.get('retained_axes') and state.get('status') in ('reviewed', 'confirmed')
+            and state.get('candidate_digest') == calibration_digest(panel)):
+        return review_scope_text(panel) + ('有效轴已人工确认。' if confirmed else '请核对当前定标。')
     if confirmed:
         return '可用于取点的 X/Y 定标已人工确认。'
     if state.get('status') in ('reviewed', 'confirmed', 'human_edited'):

@@ -252,7 +252,7 @@ def smart_units_from_response(data, context, scope, templates):
 
 def _smart_layout_packet(response, context, image_keys):
     """Translate only the tested P1 protocol; normalized boxes remain coarse."""
-    if not isinstance(response, dict) or response.get('uncertain'):
+    if not isinstance(response, dict):
         raise ValueError('子图结构或共享来源尚不明确。')
     selected = response.get('panels')
     references = response.get('references', [])
@@ -283,6 +283,30 @@ def _smart_layout_packet(response, context, image_keys):
             catalog[key] = row
             output.append(row)
     selected_ids = {row['id'] for row in rows}
+    # Only a missing label on a named axis can be set aside. Older replies
+    # used the same three axis fields without the explicit scope discriminator.
+    doubts = response.get('uncertain') or []
+    if not isinstance(doubts, list):
+        raise ValueError('子图结构或共享来源尚不明确。')
+    for doubt in doubts:
+        if (len(rows) != 1 or not isinstance(doubt, dict)
+                or set(doubt) - {'scope', 'receiver_panel', 'axis', 'issue'}
+                or key_of(doubt.get('receiver_panel')) not in selected_ids
+                or doubt.get('axis') not in roles
+                or not isinstance(doubt.get('issue'), str) or not doubt['issue'].strip()):
+            raise ValueError('子图结构或共享来源尚不明确。')
+        reason = safe_text(doubt['issue'], 300)
+        scope = doubt.get('scope')
+        if scope is None and '刻度文字' in reason and any(
+                word in reason for word in ('未显示', '未见', '缺少', '无刻度文字')):
+            scope = 'axis_labels'
+        if scope != 'axis_labels' or any(word in reason for word in ('边界', '重叠', '左右归属', '坐标系')):
+            raise ValueError('子图结构或共享来源尚不明确。')
+        axis = next((a for a in rows[0]['axes']
+                     if (a['role'], a['side']) == roles[doubt['axis']]), None)
+        if axis is None:
+            raise ValueError('未读清的刻度无法对应当前子图的轴。')
+        axis['unresolved_labels'] = reason
     for relation in response.get('shared', []):
         receiver, source = key_of(relation.get('receiver_panel')), key_of(relation.get('source_panel'))
         name, source_name = relation.get('receiver_axis'), relation.get('source_axis')
@@ -297,6 +321,8 @@ def _smart_layout_packet(response, context, image_keys):
         source_axis = next((a for a in catalog[source]['axes'] if (a['role'],a['side'])==(role,side)),None)
         if axis is None or source_axis is None:
             raise ValueError('共享关系引用了不存在的轴。')
+        if axis.get('unresolved_labels'):
+            raise ValueError('未读清的轴还涉及共享来源，请核对原图。')
         note = dict(source_id=source,role=role,side=side,elements=list(elements),
                     basis=safe_text(relation.get('basis'),500))
         if set(elements) & {'categories','tick_labels','scale'}:

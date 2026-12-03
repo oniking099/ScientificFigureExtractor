@@ -1,5 +1,5 @@
 # 手动智能定标：结构识别
-- 版本：P1S-v3
+- 版本：P1S-v4
 
 ```xml
 请识别这幅科研图的实际子图，为后续逐图定标建立清单。图例、统计文字和图注不算子图。
@@ -18,5 +18,5 @@ panels：每项含id（原图标号，无标号则按阅读顺序命名）、plo
 shared：每项含receiver_panel、receiver_axis、source_panel、source_axis、elements（从tick_labels、categories、scale、title、unit中选择）、basis（原图依据）；
 legends：每项含location、applies_to（子图id数组）；
 figure_annotations：整图公共轴文字数组，无则为空；每项含kind（title/unit）、axis（X/Y_left/Y_right）、raw_text、image_index（1）、bbox_norm（整图0—1000文字区域）、applies_to（子图id数组）、basis；
-uncertain：未能确定的项目数组，没有则为空。
+uncertain：未能确定的项目数组，没有则为空。若子图范围、轴的存在和归属均明确，仅某根轴缺少可读刻度、类别文字或标题，保留 panels 中该轴，单列 {"scope":"axis_labels","receiver_panel":"该图实际id","axis":"X","issue":"说明缺失的文字"}。axis 用 X、Y_left 或 Y_right。逐轴区分，不要因一轴无字省略另一轴。涉及图框、轴侧、多个子图或共享关系的疑问用 scope="layout"，禁止标为 axis_labels。
 ```

@@ -1,10 +1,11 @@
 """Explicit, fresh axis recognition. No extraction or writes to the live panel."""
 from copy import copy, deepcopy
 from contextlib import contextmanager
+from dataclasses import replace
 import hashlib
 import json
 import re
-from math import isfinite
+from math import ceil, floor, isfinite
 
 import numpy as np
 
@@ -292,10 +293,11 @@ def _run_smart_calibration(target, engine, config, verify_config, scope, image_i
                            *, panel_id=None):
     from .calibration_layout import recognize_smart_layout
     from .calibration_context import SmartImageContext
-    from .calibration_review import review_smart_unit
-    from .calibration_candidates import build_axis_candidates, locate_axis
+    from .calibration_candidates import (UnreadableAxis, build_axis_candidates, locate_axis,
+                                         review_bound_unit, common_frame)
     from app.workbench.models import AxisGroup
-    from app.workbench.smart_calibration import STATE, calibration_digest, resolve_panel
+    from app.workbench.smart_calibration import STATE, calibration_digest, resolve_panel, axis_hold_reason
+    from app.workbench.metric_units import axis_unit_is_manual
     reason = smart_configuration_error(config, verify_config)
     if reason:
         raise ValueError(reason)
@@ -305,7 +307,14 @@ def _run_smart_calibration(target, engine, config, verify_config, scope, image_i
         if len(observed) != 1:
             raise ValueError('当前子图内存在多个坐标系，请核对范围后再次定标。')
         structure = observed[0]
-        _check_current_frame(original, structure.bbox_analysis)
+        # The sent crop covers whole pixels. Only the coarse layout can touch
+        # its rounded edges. The measured frame below must fit the exact scope.
+        bounds = original.bbox_analysis
+        coarse = structure.bbox_analysis
+        if all(floor(bounds[k]) <= coarse[k] < coarse[k+2] <= ceil(bounds[k+2]) for k in (0, 1)):
+            coarse = (max(bounds[0], coarse[0]), max(bounds[1], coarse[1]),
+                      min(bounds[2], coarse[2]), min(bounds[3], coarse[3]))
+        _check_current_frame(original, coarse)
         if sorted((g.role, g.side) for g in original.axis_groups) != sorted(
                 (g.role, g.side) for g in structure.axis_groups):
             raise ValueError('当前子图已有轴与原图所见轴不一致，请先核对轴与左右归属。')
@@ -325,34 +334,78 @@ def _run_smart_calibration(target, engine, config, verify_config, scope, image_i
         raise ValueError('任务已取消。')
     with _smart_stage(request_id, image_id, 'unit_context', panel):
         context = SmartImageContext(target, engine)
+    originals = {g.group_id: g for g in original.axis_groups}
+    schema = target.figure_schema
+    fields = schema.sources.get('axis_manual_fields', {}) if schema else {}
+    manual_fields = fields.get(original.panel_id, {})
+    specs = {(a['role'], a['side']): a
+             for a in panel.collection['smart_layout']['unit'].get('axes', [])}
+    retained = {}
     rows = []
-    for group in panel.axis_groups:
+    measured = []
+    candidate = deepcopy(panel)
+    candidate.axis_groups = deepcopy(original.axis_groups)
+    for index, group in enumerate(panel.axis_groups):
         if cancelled():
             raise ValueError('任务已取消。')
+        old = originals[group.group_id]
+        spec = specs[(group.role, group.side)]
+        reason = axis_hold_reason(old) or spec.get('unresolved_labels')
+        if reason:
+            retained[group.group_id] = reason
+            continue
         with _smart_stage(request_id, image_id, 'axis_candidates', panel, group):
             candidates = build_axis_candidates(panel, group, context)
+            measured.append(candidates)
         with _smart_stage(request_id, image_id, 'axis_read', panel, group):
-            reading = locate_axis(candidates, group, config, cancelled)
+            try:
+                reading = locate_axis(candidates, group, config, cancelled)
+            except UnreadableAxis as exc:
+                if candidates.get('shared_source_id'):
+                    raise
+                retained[group.group_id] = safe_text(exc)
+                continue
             _verify_selected_source(target, original, group, candidates, engine)
-        rows.append(dict(axis_id=group.group_id, role=group.role, side=group.side,
-                         candidates=candidates, observation=reading))
-    raw = dict(unit_id=panel.panel_id, candidate_axes=rows, uncertainties=[])
+        row = dict(axis_id=group.group_id, role=group.role, side=group.side,
+                   candidates=candidates, observation=reading)
+        with _smart_stage(request_id, image_id, 'fit', panel, group):
+            # Only local binding and fitting run here. Transport, ownership,
+            # common frame and final text review failures abort the whole job.
+            single = replace(panel, axis_groups=[group])
+            raw = dict(unit_id=panel.panel_id, candidate_axes=[row], uncertainties=[])
+            try:
+                fitted = fit_smart_unit(single, raw, context, engine).axis_groups[0]
+                if old.manual_model_type and old.manual_model_type != fitted.model_type:
+                    raise ValueError('模型轴型与当前人工指定类型冲突。')
+                if ('label' in manual_fields.get(old.group_id, {}) and old.label != fitted.label
+                        or axis_unit_is_manual(target, original, old) and old.unit != fitted.unit):
+                    raise ValueError('与人工轴名或单位冲突。')
+            except ValueError as exc:
+                if candidates.get('shared_source_id'):
+                    raise
+                retained[group.group_id] = safe_text(exc)
+                continue
+            fitted.manual_model_type = old.manual_model_type
+            candidate.axis_groups[index] = fitted
+            rows.append(row)
     if cancelled():
         raise ValueError('任务已取消。')
     with _smart_stage(request_id, image_id, 'fit', panel):
-        candidate = fit_smart_unit(panel, raw, context, engine)
-        _check_current_frame(original, candidate.bbox_analysis)
-        for old, fitted in zip(original.axis_groups, candidate.axis_groups):
-            if old.manual_model_type and old.manual_model_type != fitted.model_type:
-                raise ValueError('模型轴型与当前人工指定类型冲突，原定标保留。')
-            fitted.manual_model_type = old.manual_model_type
-        candidate.bbox_analysis = original.bbox_analysis
-        candidate.plot_bbox_analysis = original.plot_bbox_analysis
-        candidate.isolation_bbox = original.isolation_bbox
+        if not rows:
+            raise ValueError('没有可独立更新的轴。' + '；'.join(retained.values()))
+        _check_current_frame(original, common_frame(measured))
+        # Source correction may have updated the detached layout during reading.
+        candidate.collection['smart_layout'] = deepcopy(panel.collection['smart_layout'])
+        if retained:
+            candidate.collection[STATE]['retained_axes'] = retained
+        candidate.collection[STATE]['requires_text_review'] = bool(verify_config and verify_config.get('enabled'))
     with _smart_stage(request_id, image_id, 'visual_review', panel):
-        review = review_smart_unit(candidate, context, config, verify_config, cancelled, candidate_axes=rows)
+        review = review_bound_unit(candidate, context, config, verify_config, cancelled, rows,
+                                   originals=originals)
+    retained = candidate.collection[STATE].get('retained_axes', {})
     candidate.collection[STATE].update(status='reviewed', candidate_digest=calibration_digest(candidate),
-                                        review=review, prompt_version=[row['candidates']['prompt_version'] for row in rows])
+                                        review=review, prompt_version=[row['candidates']['prompt_version'] for row in rows
+                                                                       if row['axis_id'] not in retained])
     yield 'unit', candidate
 
 

@@ -355,24 +355,45 @@ def _prepare_axis(context, row, group, image_id=None):
                 found.append(position)
         return [(a,z) for a,z in _bands(found) if a<=frame['box'][along+2] and z>=frame['box'][along]]
     bands=connected_bands(outward)
+    mixed_ink = False
     span=frame['box'][along+2]-frame['box'][along]
     def has_interior(rows):
         return any(frame['box'][along]+.025*span<(a+z)/2<frame['box'][along+2]-.025*span for a,z in rows)
     inward,ink_source=False,'axis_connected_original_ink'
-    if not has_interior(bands):
-        if frame.get('open_frame'):
-            # Open frames never sample inward: bar outlines meet the baseline but are no ticks.
-            # Grey ticks fail the <130 probe, so the same outward runs are read once more.
-            bands=connected_bands(outward,image.max(2)<160)
-            ink_source='axis_connected_lenient_ink'
-        else:
-            inside=connected_bands(-outward)
-            if has_interior(inside):
-                bands,inward=inside,True
+    if frame.get('open_frame'):
+        # Grey and dark ticks can share a spine. Require a local label beside
+        # each additional band and keep the original if distinct strokes merge.
+        grey = connected_bands(outward, image.max(2) < 160)
+        extra = [(a, z) for a, z in grey if not any(a <= lo <= z for lo, _ in bands)]
+        def beside_label(a, z):
+            mid = (a + z) / 2 - bounds[along]
+            return any(min(p[along] for p in item['box']) <= mid <= max(p[along] for p in item['box'])
+                       for item in ocr)
+        if not has_interior(bands) or (extra and len(grey) == len(bands) + len(extra)
+                                      and all(beside_label(a, z) for a, z in extra)):
+            mixed_ink = has_interior(bands)
+            bands = grey
+            ink_source = 'axis_connected_lenient_ink'
+    elif not has_interior(bands):
+        inside = connected_bands(-outward)
+        if has_interior(inside):
+            bands, inward = inside, True
     transform=context.transforms[image_id]
     positions=[]
+    if mixed_ink:
+        # A threshold can retain just one side of a faint stroke. Measure
+        # the native darkness around each band without enlarging its tolerance.
+        gray = image.max(2)
+        width = max(2, high - low + 1)
+        cross = (low - 2 * width, low) if outward < 0 else (high + 1, high + 1 + 2 * width)
     for index,(a,z) in enumerate(bands,1):
         pixel=(a+z)/2
+        if mixed_ink:
+            radius = max(width, z - a + 1)
+            support = (max(0, a - radius), min(gray.shape[1-along] - 1, z + radius))
+            measured_center = _band_center(gray, 1-along, support, *cross)
+            if a - .5 <= measured_center <= z + .5:
+                pixel = measured_center
         point=[pixel,center] if along==0 else [center,pixel]
         world=context.point(image_id,point)
         origin=transform.sub_origin[along]
@@ -705,11 +726,16 @@ def fit_bound_unit(panel, response, context, engine):
             candidate=_plain(candidate),primary=_plain(reading),
             limitations=['仅两个可读刻度，尚无未拟合刻度证据。'] if kind=='numeric' and len(observations)==2 else [])
         project_bound_axis(group)
-    frames=[r['candidates']['frame'].get('box_analysis',r['candidates']['frame']['box']) for r in rows]
+    result.bbox_analysis=result.plot_bbox_analysis=result.isolation_bbox=common_frame(
+        [row['candidates'] for row in rows])
+    return result
+
+
+def common_frame(candidates):
+    frames = [item['frame'].get('box_analysis', item['frame']['box']) for item in candidates]
     if any(max(abs(a-b) for a,b in zip(frames[0],frame))>2 for frame in frames[1:]):
         raise ValueError('同一子图的各轴未定位到同一坐标框架。')
-    result.bbox_analysis=result.plot_bbox_analysis=result.isolation_bbox=tuple(frames[0])
-    return result
+    return tuple(frames[0])
 
 
 def project_bound_axis(group):
@@ -750,6 +776,10 @@ class SmartReviewIssue(CalibrationIssue):
         self.detail = dict(detail, kind=kind)
 
 
+class UnreadableAxis(ValueError):
+    """A local reading failed while the frame and axis ownership remain known."""
+
+
 def _check_visual_axis(candidate, group, raw, result, identity):
     from .model_calibration import _numeric_label
 
@@ -772,6 +802,18 @@ def _check_visual_axis(candidate, group, raw, result, identity):
 
     if not isinstance(raw, dict):
         reject('incomplete_review', '视觉复核没有返回有效的逐轴记录。')
+    # A later local rejection must never hide a conflicting panel attribution.
+    if (raw.get('receiver_panel') and _known_panel_id(raw['receiver_panel'], layout) != panel
+            or raw.get('source_panel') and _known_panel_id(raw['source_panel'], layout) != source):
+        reject('axis_ownership', '复核回答指向了其他子图或来源。')
+    for field in ('visible_ticks', 'references'):
+        items = raw.get(field)
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            reject('incomplete_review', '视觉复核缺少原图刻度清单或逐条参考线记录。')
+        for item in items:
+            for key, owner in (('panel', panel), ('source_panel', source)):
+                if (field == 'visible_ticks' or key in item) and _known_panel_id(item.get(key), layout) != owner:
+                    reject('axis_ownership', '原图刻度的子图或文字来源归属错误。', item)
     if (raw.get('axis_type') != evidence['axis_type'] or raw.get('scale') != evidence['scale']
             or evidence['axis_type'] == 'numeric' and raw.get('increases_toward') != evidence['increases_toward']):
         reject('axis_type', '视觉复核的轴型、尺度或方向不一致。')
@@ -802,17 +844,11 @@ def _check_visual_axis(candidate, group, raw, result, identity):
 
     for field in ('visible_ticks', 'references'):
         rows = raw.get(field)
-        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
-            reject('incomplete_review', '视觉复核缺少原图刻度清单或逐条参考线记录。')
         seen = set()
         for item in rows:
             marker = item.get('marker_id')
-            if field == 'visible_ticks':
-                if (_known_panel_id(item.get('panel'), layout) != panel
-                        or _known_panel_id(item.get('source_panel'), layout) != source):
-                    reject('axis_ownership', '原图刻度的子图或文字来源归属错误。', item)
-                if marker == '' and item.get('raw_text'):
-                    reject('missing_tick', f'参考线漏掉原图可读刻度 {safe_text(item["raw_text"], 200)}。', item)
+            if field == 'visible_ticks' and marker == '' and item.get('raw_text'):
+                reject('missing_tick', f'参考线漏掉原图可读刻度 {safe_text(item["raw_text"], 200)}。', item)
             if not isinstance(marker, str) or marker not in expected or marker in seen:
                 reject('incomplete_review', '复核记录中的参考线编号未知、缺失或重复。', item)
             seen.add(marker)
@@ -968,7 +1004,7 @@ def _supplement(candidate, regions):
         native=_prepare_axis(context,dict(id=source['panel'],bbox=fresh['frame']['box_analysis']),
                              AxisGroup(role=source['role'],side=source['side']),image_id=image_id)
         if native['frame'].get('geometry_pending') or not native['positions']:
-            raise ValueError('局部补读后仍无可核实的原图位置，未采用放大插值坐标。')
+            raise UnreadableAxis('局部补读后仍无可核实的原图位置，未采用放大插值坐标。')
         fresh['positions']=native['positions']
         for position in fresh['positions']:
             position['position_image']=[(position['position_analysis'][i]-transform.sub_origin[i])*transform.sub_scale for i in (0,1)]
@@ -1103,10 +1139,11 @@ def locate_axis(candidate, group, config, cancelled):
         record['rebuild_request']=first
     if cancelled():
         raise ValueError('任务已取消。')
+    if candidate.get('shared_source_id') and str(reading.get('source_panel','')).strip('()（） ')!=candidate['shared_source_id']:
+        raise ValueError('共享轴来源与识读结果不一致。')
     if (reading.get('status')!='ok' or reading.get('needs_detail')
-            or _local_text_misses(candidate, reading)
-            or candidate.get('shared_source_id') and str(reading.get('source_panel','')).strip('()（） ')!=candidate['shared_source_id']):
-        raise ValueError(f'子图{candidate["panel"]}的{_axis_name(group)}仍未读清，已停止剩余队列。')
+            or _local_text_misses(candidate, reading)):
+        raise UnreadableAxis(f'子图{candidate["panel"]}的{_axis_name(group)}仍未读清。')
     candidate['primary_request']=record
     candidate['prompt_version']=version
     return reading
@@ -1254,14 +1291,16 @@ def text_region_sheet(candidate, *, prefix=''):
     return _png(sheet)
 
 
-def review_bound_unit(candidate, context, config, verify_config, cancelled, axes):
+def review_bound_unit(candidate, context, config, verify_config, cancelled, axes, *, originals=None):
     from .prompt_loader import load_prompt
     from .calibration_client import request_json, trace_snapshot
-    from app.workbench.smart_calibration import calibration_digest
+    from app.workbench.smart_calibration import calibration_digest, smart_state
     identity=calibration_digest(candidate)
     def current_candidates():
         return {row['axis_id']:_plain(row['candidates']) for row in axes}
-    bound={g.group_id:g.calibration_evidence['candidate'] for g in candidate.axis_groups}
+    held = smart_state(candidate).get('retained_axes', {})
+    groups = [g for g in candidate.axis_groups if g.group_id not in held]
+    bound={g.group_id:g.calibration_evidence['candidate'] for g in groups}
     if current_candidates()!=bound:
         raise ValueError('候选在拟合后发生变化，旧复核已失效。')
     observations=[]
@@ -1271,7 +1310,10 @@ def review_bound_unit(candidate, context, config, verify_config, cancelled, axes
         return dict(trace_dir=record.get('trace_dir', ''), prompt_sha256=record.get('prompt_sha256', ''),
                     image_sha256=list(record.get('image_sha256', [])), image_roles=image_roles)
     template,version=load_prompt('P1S3-智能定标反投影复核.md')
-    for group in candidate.axis_groups:
+    rejected = {}
+    for group in groups:
+        if cancelled():
+            raise ValueError('任务已取消。')
         evidence=next(row['candidates'] for row in axes if row['axis_id']==group.group_id)
         references=project_bound_axis(group)
         shared=bool(evidence.get('shared_source_id'))
@@ -1322,8 +1364,6 @@ def review_bound_unit(candidate, context, config, verify_config, cancelled, axes
                           candidate_digest=identity, passed_axes=list(report['passed_axes']),
                           **request_evidence(record, image_roles))
             raise SmartReviewIssue('review_request', str(exc), detail) from exc
-        observations.append(dict(axis_id=group.group_id,observation=raw))
-        records.append(record)
         if cancelled():
             raise ValueError('任务已取消。')
         if calibration_digest(candidate)!=identity or current_candidates()!=bound:
@@ -1332,13 +1372,34 @@ def review_bound_unit(candidate, context, config, verify_config, cancelled, axes
             _check_visual_axis(candidate, group, raw, report, identity)
         except SmartReviewIssue as exc:
             exc.detail.update(request_evidence(record, image_roles))
-            raise
+            local = {'axis_type', 'unit_metric', 'multiplier', 'missing_tick', 'text_binding',
+                     'tick_text', 'position_conflict', 'position_uncertain', 'incomplete_review'}
+            if originals is None or shared or exc.kind not in local:
+                raise
+            rejected[group.group_id] = exc
+            continue
+        observations.append(dict(axis_id=group.group_id,observation=raw))
+        records.append(record)
+    if rejected:
+        if not report['passed_axes']:
+            raise next(iter(rejected.values()))
+        # Bind the final audit to the exact mix of retained and reviewed axes.
+        # Never publish a projection or a text verdict for a rejected axis.
+        state = smart_state(candidate)
+        for index, group in enumerate(candidate.axis_groups):
+            if group.group_id in rejected:
+                state.setdefault('retained_axes', {})[group.group_id] = safe_text(rejected[group.group_id])
+                candidate.axis_groups[index] = deepcopy(originals[group.group_id])
+        groups = [g for g in groups if g.group_id not in rejected]
+        identity = calibration_digest(candidate)
     audit=None
     if verify_config and verify_config.get('enabled'):
         text_template,text_version=load_prompt('P1S4-智能定标文字审核.md')
-        packet=dict(candidate_digest=identity,axes=[g.to_dict() for g in candidate.axis_groups],
+        packet=dict(candidate_digest=identity,axes=[g.to_dict() for g in groups],
                     visual=report,observations=observations,shared=candidate.collection['smart_layout'],
                     independence='视觉首读和复核来自同一Flash；本次审核只读文字，不构成独立验图。')
+        if smart_state(candidate).get('retained_axes'):
+            packet['retained_axes'] = smart_state(candidate)['retained_axes']
         prompt=text_template.replace('{evidence}',json.dumps(packet,ensure_ascii=False).replace('<','\\u003c'))
         record=dict(stage='text_review', panel=candidate.label, prompt_version=text_version)
         detail = dict(panel=candidate.label, panel_id=candidate.panel_id, stage='text_review',

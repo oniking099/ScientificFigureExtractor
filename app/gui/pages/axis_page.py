@@ -370,7 +370,7 @@ class AxisPage(QWidget):
         self.smart_calibration_requested.emit(self._target, scope)
 
     def _show_smart_projection(self):
-        from app.workbench.smart_calibration import smart_state, calibration_digest
+        from app.workbench.smart_calibration import smart_state, calibration_digest, review_scope_text
         from app.vlm.calibration_context import SmartImageContext
         from app.vlm.calibration_review import smart_projection
         if self._panel is None:
@@ -390,8 +390,9 @@ class AxisPage(QWidget):
         dialog = QDialog(self)
         dialog.setWindowTitle(f'子图 {self._panel.label} · 智能定标反投影')
         layout = QVBoxLayout(dialog)
-        explanation = QLabel('蓝线是轴；红十字和数字是程序换算结果，请对照原图印刷刻度。可滚轮放大。\n'
-                             '模型视觉复核不代替人工确认；没有自动取点。')
+        explanation = QLabel(review_scope_text(self._panel) +
+                             '\n只显示本次通过复核的轴。请对照原图核对红十字和刻度，可滚轮放大。')
+        explanation.setTextFormat(Qt.TextFormat.PlainText)
         explanation.setWordWrap(True)
         layout.addWidget(explanation)
         view = ChartImageView(view_states=self.image_view.view_states)
