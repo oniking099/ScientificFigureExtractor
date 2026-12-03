@@ -1,5 +1,5 @@
 # 手动智能定标：结构识别
-- 版本：P1SC-v4
+- 版本：P1SC-v5
 
 ```xml
 请识别第一张图片中的实际子图，为逐图定标建立清单。第一张是用户选择的完整待处理范围；第二张是所在的完整科研图，仅用于读取第一张缺少的轴文字、共享轴来源或图例，不能因此扩大待处理范围。
@@ -16,7 +16,7 @@
 
 只返回JSON：
 grid：第一张内待处理子图的rows、cols，规则网格为整数，非规则可为null；
-panels：只列第一张内待处理子图，每项含id（保留原图标号，无标号按阅读顺序命名）、image_index（1）、plot_box（[left,top,right,bottom]，相对第一张宽高归一化到0—1000）、axes（X、Y_left、Y_right中实际存在的轴）；
+panels：只列第一张内待处理子图，每项含id（保留原图标号，无标号按阅读顺序命名）、image_index（1）、plot_box（[left,top,right,bottom]，相对第一张宽高归一化到0—1000）、axes。plot_box 需覆盖完整坐标轴，核对底部真实基线和最外刻度，排除图例边框。axes 只用字符串数组，例如 ["X","Y_left"]，有右轴才列 "Y_right"，不要返回布尔对象；
 references：只列第二张中必需的框外来源子图，不能重复panels，也不加入grid计数；每项结构同panels，但image_index为2、plot_box相对第二张宽高归一化；
 shared：每项含receiver_panel、receiver_axis、source_panel、source_axis、elements（上述共享内容字符串数组）、basis（可见依据）；来源可以在panels或references，接收对象必须在panels；
 legends：每项含location、image_index、applies_to（panels中的id数组）；

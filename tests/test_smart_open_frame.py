@@ -84,7 +84,11 @@ def test_open_frame_never_reads_bar_outlines_as_ticks():
     assert x['frame']['box'] == pytest.approx([139.5, 34, 764, 365.67], abs=.5)
     assert x['positions'] == []  # no printed X ticks although six bar outlines meet the baseline
     assert all(p.get('sampling_direction') != 'inward' for p in y['positions'])
-    assert [p['pixel_analysis'] for p in y['positions']] == pytest.approx([36.5, 90.5, 145.5, 201.5, 256.5, 311.5], abs=1)
+    positions = [p['pixel_analysis'] for p in y['positions']]
+    assert positions[:6] == pytest.approx([36.5, 90.5, 145.5, 201.5, 256.5, 311.5], abs=1)
+    # The frozen crop also prints 0 beside the short outward stroke at the
+    # baseline (source y=525.7, crop origin y=160). Keep that real seventh tick.
+    assert positions[6:] == pytest.approx([365.7], abs=1)
 
 
 def reading(candidates, ticks):
@@ -120,3 +124,18 @@ def test_measure_spines_needs_a_real_corner():
     assert cc._measure_spines(lone, [15, 5, 190, 110]) == {}
     _, frame = cc._measured_frame(Context(lone), dict(id='1', bbox=[15, 5, 190, 110]))
     assert frame['geometry_pending'] and 'open_frame' not in frame
+
+
+def test_small_frame_with_its_own_ticks_remains_ambiguous():
+    image = np.full((360, 480, 3), 255, np.uint8)
+    image[40:321, 40] = 70
+    image[320, 40:441] = 70
+    for y in (100, 180, 260):
+        image[y, 32:40] = 70
+    inset = [260, 60, 390, 160]
+    cv2.rectangle(image, inset[:2], inset[2:], (70, 70, 70))
+    measured = cc._measure_spines(image, [40, 40, 440, 320])
+    assert measured and cc._independent_open_frame(image, measured, inset)
+    for y in (80, 110, 140):
+        image[y, 261:265] = 70
+    assert not cc._independent_open_frame(image, measured, inset)

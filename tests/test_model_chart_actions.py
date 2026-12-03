@@ -28,6 +28,7 @@ from tests.test_workbench_recovery_20261121 import qt, window
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = ROOT / '测试产物/人工验收/20261203_02_智能定标逐轴采用/验收输入'
+RECORDED = ROOT / '测试产物/人工验收/20261203_03_智能定标轴格式与原框核实/验收输入'
 Y_PIXELS = [62, 117, 173, 229, 284, 340, 396, 451.5, 507]
 VALUES = list(range(16, -1, -2))
 CONFIG = dict(enabled=True, base_url='https://offline.invalid', api_key='offline', model='fixture')
@@ -56,7 +57,7 @@ def case(tmp_path):
     engine = WorkbenchEngine()
 
     def open_case(step=28):
-        files = list(INPUTS.glob(f'工程51_第{step}步_*.sfeproj'))
+        files = [step] if isinstance(step, Path) else list(INPUTS.glob(f'工程51_第{step}步_*.sfeproj'))
         if not files:
             pytest.skip('需要工程 51 归档历史副本')
         project = load_project(files[0])
@@ -87,10 +88,13 @@ def responses(layout, reject_y=False):
         if stage == 'layout':
             return deepcopy(layout)
         if stage == 'axis_read':
+            assert all(t['position_id'] in prompt for t in ticks)
             return dict(labels, status='ok', ticks=ticks, anchors=['P1', 'P9'])
         if stage == 'visual_review':
+            panel_id = layout['panels'][0]['id']
+            assert f'布局编号为 {panel_id} 的子图' in prompt
             refs = [dict(marker_id=f'R{i}', text_id=t['text_id'], raw_text=t['raw_text'],
-                         aligned=not reject_y, panel='1', source_panel='1')
+                         aligned=not reject_y, panel=panel_id, source_panel=panel_id)
                     for i, t in enumerate(ticks, 1)]
             return dict(labels, coverage='complete', visible_ticks=refs, references=refs)
         assert stage == 'text_review'
@@ -141,6 +145,73 @@ def test_calibrate_independent_axis(case, tmp_path, monkeypatch):
     path = tmp_path / 'partial.sfeproj'
     save_project(edit.project, path)
     assert load_project(path).targets[0].panels[0].to_dict() == after
+
+
+@pytest.mark.parametrize(('name', 'filename'), [
+    ('manual', '工程51_保留人工X.sfeproj'),
+    ('cleared', '工程51_清空后.sfeproj'),
+])
+def test_recorded_layout_reaches_all_y_ticks(case, monkeypatch, name, filename, tmp_path):
+    # Replay each failed layout exactly. The corrected crop needs fresh axis
+    # readings, so only the layout comes from the user's actual model session.
+    if not (RECORDED / filename).exists():
+        pytest.skip('需要工程 51 两次实际失败的归档副本')
+    layout = json.loads((RECORDED / f'{name}_layout.json').read_text('utf-8'))
+    engine, edit = case(RECORDED / filename)
+    before = deepcopy(edit.panel.to_dict())
+    original_x = deepcopy(edit.panel.group('x').to_dict())
+    generate(engine, edit, monkeypatch, layout)
+    assert edit.panel.to_dict() == before
+    edit.adopt()
+    y = edit.panel.group('y')
+    assert edit.panel.group('x').to_dict() == original_x
+    assert not y.calibration_cleared
+    assert len(edit.panel.axis_groups) == 2
+    evidence = y.calibration_evidence
+    assert evidence['candidate']['frame']['box_analysis'][3] == pytest.approx(507, abs=1)
+    assert [r['pixel'] for r in evidence['observations']] == pytest.approx(Y_PIXELS, abs=1)
+    assert [axis_model_of(y).value_to_pixel(v) for v in VALUES] == pytest.approx(Y_PIXELS, abs=1)
+    after = deepcopy(edit.panel.to_dict())
+    edit.project._session_undo.undo()
+    assert edit.target.panels[0].to_dict() == before
+    edit.project._session_undo.redo()
+    path = tmp_path / 'reopened.sfeproj'
+    save_project(edit.project, path)
+    assert load_project(path).targets[0].panels[0].to_dict() == after
+
+
+def test_invalid_axis_flags_are_not_truthy_strings():
+    from types import SimpleNamespace
+    import numpy as np
+    from app.vlm.calibration_layout import _smart_layout_packet
+
+    reply = deepcopy(LAYOUT)
+    reply['panels'][0]['axes'] = dict(X=True, Y_left=True, Y_right='false')
+    context = SimpleNamespace(images={'analysis': np.zeros((1, 1))})
+    with pytest.raises(ValueError, match='轴角色'):
+        _smart_layout_packet(reply, context, ['analysis'])
+
+
+def test_recorded_invented_positions_are_rejected(case, monkeypatch):
+    if not (RECORDED / 'cleared_axis_read.json').exists():
+        pytest.skip('需要工程 51 清空后实际返回的读轴记录')
+    layout = json.loads((RECORDED / 'cleared_layout.json').read_text('utf-8'))
+    stale = json.loads((RECORDED / 'cleared_axis_read.json').read_text('utf-8'))
+    engine, edit = case(RECORDED / '工程51_清空后.sfeproj')
+    before = deepcopy(edit.panel.to_dict())
+
+    def replay(config, prompt, images, cancelled, record=None):
+        if record['stage'] == 'layout':
+            return layout
+        assert record['stage'] in ('axis_read', 'axis_rebuilt_read')
+        return stale
+
+    monkeypatch.setattr(calibration_client, 'request_json', replay)
+    with pytest.raises(ValueError, match='未读清|未核验|未采用|未检出|无法|不对应'):
+        list(run_smart_calibration(deepcopy(edit.target), engine, CONFIG, CONFIG,
+                                   edit.scope, edit.image_id, edit.request_id, lambda: False,
+                                   panel_id=edit.panel_id))
+    assert edit.panel.to_dict() == before
 
 
 def test_empty_x_stays_empty_and_cancel_is_clean(case, monkeypatch):

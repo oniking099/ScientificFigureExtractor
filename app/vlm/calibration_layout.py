@@ -274,7 +274,13 @@ def _smart_layout_packet(response, context, image_keys):
                                     or not 0 <= v <= 1000 for v in box)):
                 raise ValueError('子图粗边界不符合图像归一化坐标。')
             axis_names = item.get('axes', [])
-            if not isinstance(axis_names, list) or any(name not in roles for name in axis_names):
+            if isinstance(axis_names, dict):
+                if any(name not in roles or type(flag) is not bool for name, flag in axis_names.items()):
+                    raise ValueError('子图轴角色不明确。')
+                axis_names = [name for name in roles if axis_names.get(name)]
+            if (not isinstance(axis_names, list) or not axis_names
+                    or any(not isinstance(name, str) or name not in roles for name in axis_names)
+                    or len(set(axis_names)) != len(axis_names)):
                 raise ValueError('子图轴角色不明确。')
             row = dict(id=key, label=key, image_id=image_key,
                        bbox=[v*(width if i%2==0 else height)/1000 for i,v in enumerate(box)],

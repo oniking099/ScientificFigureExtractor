@@ -1,5 +1,5 @@
 # 手动智能定标：结构识别
-- 版本：P1S-v4
+- 版本：P1S-v5
 
 ```xml
 请识别这幅科研图的实际子图，为后续逐图定标建立清单。图例、统计文字和图注不算子图。
@@ -14,7 +14,7 @@
 
 请只返回JSON：
 grid：含rows、cols，规则网格为整数，非规则排列可为null；
-panels：每项含id（原图标号，无标号则按阅读顺序命名）、plot_box（[left,top,right,bottom]，相对整图0—1000）、axes（实际存在的X、Y_left、Y_right字符串数组）；
+panels：每项含id（原图标号，无标号则按阅读顺序命名）、plot_box（[left,top,right,bottom]，相对整图0—1000）、axes。plot_box 需覆盖完整坐标轴，核对底部真实基线和最外刻度，排除图例边框。axes 只用字符串数组，例如 ["X","Y_left"]，有右轴才列 "Y_right"，不要返回布尔对象；
 shared：每项含receiver_panel、receiver_axis、source_panel、source_axis、elements（从tick_labels、categories、scale、title、unit中选择）、basis（原图依据）；
 legends：每项含location、applies_to（子图id数组）；
 figure_annotations：整图公共轴文字数组，无则为空；每项含kind（title/unit）、axis（X/Y_left/Y_right）、raw_text、image_index（1）、bbox_norm（整图0—1000文字区域）、applies_to（子图id数组）、basis；

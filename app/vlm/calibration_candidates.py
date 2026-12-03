@@ -235,6 +235,36 @@ def _local_box(context, image_id, box):
     return [(box[0]-ox)*scale,(box[1]-oy)*scale,(box[2]-ox)*scale,(box[3]-oy)*scale]
 
 
+def _independent_open_frame(image, measured, small_box):
+    """Distinguish a small unscaled enclosure from a competing set of axes."""
+    from .calibration_context import _line
+
+    box = measured['box']
+    if any(small_box[i+2] - small_box[i] >= .5 * (box[i+2] - box[i]) for i in (0, 1)):
+        return False
+
+    opposite = {'bottom': 'top', 'top': 'bottom', 'left': 'right', 'right': 'left'}
+
+    def has_ticks(bounds, sides, *, check_inward=False):
+        evidence = AxisEvidence(None, Panel(bbox_analysis=tuple(bounds)), image, None)
+        for side in sides:
+            role = 'x' if side in ('bottom', 'top') else 'y'
+            line = _line(bounds, role, side)
+            along = 0 if role == 'x' else 1
+            lo, hi = bounds[along], bounds[along+2]
+            margin = .025 * (hi - lo)
+            # Probe both directions on an inset. Its two corners alone can
+            # look like inward ticks when the short-line fallback scans ink.
+            for direction in (side, opposite[side]) if check_inward else (side,):
+                ticks = evidence._short_lines(AxisGroup(role=role, side=direction), line)
+                if len(ticks) >= 2 and any(lo + margin < p < hi - margin for p in ticks):
+                    return True
+        return False
+
+    return (not has_ticks(small_box, opposite, check_inward=True)
+            and has_ticks(box, measured['spines']))
+
+
 def _measured_frame(context, row, image_id=None):
     image_id = image_id or ('page' if row.get('source_image_id')=='page' else 'analysis')
     image = context.images[image_id]
@@ -261,13 +291,15 @@ def _measured_frame(context, row, image_id=None):
     ranked=sorted(frames,key=overlap,reverse=True)
     uncertain=not ranked or overlap(ranked[0])<.55 or len(ranked)>1 and overlap(ranked[0])-overlap(ranked[1])<.05
     frame=dict(box=box,geometry_pending=True) if uncertain else ranked[0]
-    if uncertain and not ranked:
-        # Neither detector produced a frame: their corner rule rejects the usual L-shaped
-        # axes because the zero tick prolongs the baseline past the spine. Measure the open
-        # spines here; ambiguity or a disagreeing frame is still left pending.
+    if uncertain and len(ranked) <= 1:
+        # A legend can be the only closed rectangle in a plot with open axes.
+        # Require independent spine and tick evidence before setting it aside.
         measured=_measure_spines(image,box)
-        if measured:
+        if measured and (not ranked or (
+                overlap(measured) >= .55 and _independent_open_frame(image, measured, ranked[0]['box']))):
             frame=dict(box=measured['box'],open_frame=True,open_spines=measured['spines'])
+            if ranked:
+                frame['excluded_small_box'] = [float(v) for v in ranked[0]['box']]
     frame['box_analysis']=context.box(image_id,frame['box'])
     return image_id,frame
 
@@ -1109,6 +1141,10 @@ def locate_axis(candidate, group, config, cancelled):
         template,version=load_prompt(name)
         prompt=template.replace('{panel}',candidate['panel']).replace('{axis}',_axis_name(group))
         prompt=prompt.replace('{destination}',candidate['panel']).replace('{source}',candidate.get('shared_source_id',''))
+        if not shared:
+            texts = '、'.join(t['id'] for t in candidate['texts']) or '空'
+            positions = '、'.join(p['id'] for p in candidate['positions']) or '空'
+            prompt += f'\n本次文字编号：{texts}。本次位置编号：{positions}。\n'
         prompt+=_registration_hint(candidate)
         return prompt,version
     prompt,version=prepare()
@@ -1330,7 +1366,7 @@ def review_bound_unit(candidate, context, config, verify_config, cancelled, axes
             images=[_png(source['_raw']),text_region_sheet(source,prefix='SRC:'),
                     _png(evidence['_raw']),detail,to_png(context.images[overview])]
             explanation=(f'图1是来源({source["panel"]}){_axis_name(group)}原图，图2是来源文字区域原图裁片，完整SRC:T编号在裁片上方，不覆盖文字。'
-                f'图3为当前({candidate.label}){_axis_name(group)}原图，'+
+                f'图3为当前({evidence["panel"]}){_axis_name(group)}原图，'+
                 ('图4为来源与当前轴处在同一原图中的完整框架，DST:R从当前反投影位置经候选框架配准逆变换延伸到来源轴。'
                  '请用图5未标注原图核对连续框架，并逐条核对R与来源真实短刻线及数值原文；数据点、曲线、Aa等显著性字母不能作为刻度。'
                  '程序连线和配准仍是待核验假设，不能因画出了连接就接受；'
@@ -1340,11 +1376,11 @@ def review_bound_unit(candidate, context, config, verify_config, cancelled, axes
         else:
             images=[_png(evidence['_raw']),text_region_sheet(evidence),
                     reference_details(evidence,references),to_png(context.images[overview])]
-            explanation=(f'图1是当前({candidate.label}){_axis_name(group)}原图；图2是文字区域原图裁片，'
+            explanation=(f'图1是当前({evidence["panel"]}){_axis_name(group)}原图；图2是文字区域原图裁片，'
                 '完整T编号在各裁片上方，不覆盖文字；图3按R编号成对展示放大对照：'
                 '左侧Original是未改原始刻线，右侧Reference在完全相同窗口增加待核对参考线。'
                 '图4是完整未标注科研图，用于判断轴/子图归属与标题。')
-        prompt=template.replace('{panel}',candidate.label).replace('{axis}',_axis_name(group)).replace('{images}',explanation)
+        prompt=template.replace('{panel}',evidence['panel']).replace('{axis}',_axis_name(group)).replace('{images}',explanation)
         prompt += '\n图2实际文字区域编号：' + '、'.join(t['id'] for t in evidence['texts']) + '。仅依据原图选择编号。\n'
         if shared:
             prompt+='\ntext_id须逐字使用图2的完整编号（例如SRC:T1），不能只写SRC:T；若编号或原文读不清请明确拒绝，不能猜编号。\n'
