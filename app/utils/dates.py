@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+from time import timezone
 from typing import Optional
 
 MONTHS = {
@@ -39,6 +40,21 @@ _RE_QUARTER = re.compile(r"^Q([1-4])$", re.IGNORECASE)
 _RE_ORDINAL = re.compile(r"^(?:Day|Week|Month)\s*([0-9]+)$", re.IGNORECASE)
 
 
+def date_seconds(value: datetime) -> float:
+    """Keep existing local timestamps, including on platforms with limited date ranges."""
+    try:
+        return value.timestamp()
+    except (OSError, OverflowError, ValueError):
+        return (value - datetime(1970, 1, 1)).total_seconds() + timezone
+
+
+def date_from_seconds(seconds: float) -> datetime:
+    try:
+        return datetime.fromtimestamp(seconds)
+    except (OSError, OverflowError, ValueError):
+        return datetime(1970, 1, 1) + timedelta(seconds=seconds - timezone)
+
+
 @dataclass(frozen=True)
 class SemanticTime:
     kind: str        # full-date | year | month | quarter | ordinal
@@ -49,7 +65,7 @@ class SemanticTime:
     def sortable(self) -> float:
         """全部可排序的数值表达（datetime → timestamp）。"""
         if isinstance(self.value, datetime):
-            return self.value.timestamp()
+            return date_seconds(self.value)
         return float(self.value)
 
 

@@ -178,9 +178,7 @@ def test_points_page_marker_click_connects(qapp):
 # ---------------------------------------------------------------- 定标页
 
 def test_axis_page_crop_rect_default_edit_confirm(qapp, tmp_path):
-    # Confirmation now performs real extraction. A white-image FakeEngine
-    # cannot exercise this contract; retain all original UI assertions using
-    # actual PDF objects and the production engine instead.
+    # Use the production image geometry and saved point IDs.
     import pymupdf
     from app.workbench.engine import WorkbenchEngine
 
@@ -197,6 +195,7 @@ def test_axis_page_crop_rect_default_edit_confirm(qapp, tmp_path):
     page = AxisPage(engine)
     target = ExtractionTarget(kind="chart", bbox_pt=(0, 0, 1000, 800), analysis_dpi=72)
     engine._build_analysis_image(target)
+    target.panels = [panel]
     old_ids = {p.point_id for s in panel.series for p in s.points}
     page.load_panel(target, panel)
 
@@ -205,21 +204,21 @@ def test_axis_page_crop_rect_default_edit_confirm(qapp, tmp_path):
     assert (rect.left(), rect.top(), rect.right(), rect.bottom()) == (
         pytest.approx(80.0), pytest.approx(80.0),
         pytest.approx(520.0), pytest.approx(520.0))
-    assert not page.btn_confirm_crop.isEnabled()
+    assert page.action_isolation.isEnabled() and not page.has_pending_region()
 
     # 拖动（纯显示）→ 确认按钮使能
     from PySide6.QtCore import QRectF
+    page.action_isolation.trigger()
     page._on_crop_edited(QRectF(50, 50, 600, 600))
-    assert page.btn_confirm_crop.isEnabled()
+    assert page.btn_confirm_secondary_region.isEnabled()
 
-    # 确认 → isolation_bbox 更新 + 后处理重跑（幂等）
-    page._confirm_crop_rect()
+    # 确认只更新范围，已有点保留
+    page.btn_confirm_secondary_region.click()
     assert panel.isolation_bbox == (pytest.approx(50.0), pytest.approx(50.0),
                                     pytest.approx(650.0), pytest.approx(650.0))
-    assert not page.btn_confirm_crop.isEnabled()
+    assert page.action_isolation.isEnabled() and not page.has_pending_region()
     new_points = [p for s in panel.series for p in s.points]
-    assert len(new_points) == 3
-    assert old_ids.isdisjoint(p.point_id for p in new_points)
+    assert old_ids == {p.point_id for p in new_points}
     page.close()
     page.deleteLater()
     qapp.processEvents()
@@ -238,15 +237,16 @@ def test_axis_page_tick_color_by_source(qapp):
     assert SOURCE_COLORS["manual"].lower() in colors   # 人工刻度=绿圈
 
 
-# ---------------------------------------------------------------- 框选零弹窗
+# ---------------------------------------------------------------- 框选确认后按指定类型建立目标
 
-def test_rubber_no_dialog_straight_to_target(qapp, monkeypatch):
+def test_confirmed_crop_skips_classification_fallback_dialog(qapp, monkeypatch):
     import app.gui.pages.document_page as dp
 
     def _must_not_open(*a, **k):
         raise AssertionError("V4 框选路径不允许弹四选对话框")
 
     monkeypatch.setattr(dp, "_ask_target_kind", _must_not_open)
+    monkeypatch.setattr(dp, "_ask_crop_identity", lambda *_: ('chart', '2', None))
     engine = FakeEngine()
     page = DocumentPage(engine)
 
@@ -261,7 +261,7 @@ def test_rubber_no_dialog_straight_to_target(qapp, monkeypatch):
     page.target_created.connect(lambda t: created.append(t))
     page._on_rubber(100.0, 100.0, 300.0, 260.0)   # 直接调（绕 viewer 事件）
     assert len(created) == 1
-    assert created[0].kind == "chart"              # 占位，worker 判型覆写
+    assert created[0].kind == "chart" and created[0].figure_no == 'Fig. 2'
 
 
 # ---------------------------------------------------------------- 后台判型链

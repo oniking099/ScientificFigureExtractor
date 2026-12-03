@@ -9,6 +9,21 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..models.schemas import DataRecord
+from ..utils.dates import parse_time
+from ..workbench.decimal_display import decimal_text, numeric_condition_text
+
+
+def review_decimal_text(record, field):
+    if field == 'x_value':
+        source = record.get('x')
+        extra = record.get('extra') or {}
+        if (extra.get('x_model_type') in ('category', 'datetime')
+                or (isinstance(source, str) and source and (source == record.get('category') or parse_time(source)))):
+            return None
+        return numeric_condition_text(record.get(field), extra.get('x_label') or record.get('x_label') or 'x')
+    if field in ('y_value', 'error', 'confidence'):
+        return decimal_text(record.get(field))
+    return None
 
 
 @dataclass(frozen=True)
@@ -39,6 +54,8 @@ class ReviewSession:
     deleted_indices: list[int] = field(default_factory=list)
     added_records: list[dict] = field(default_factory=list)
     source_path: Optional[Path] = None
+    deleted_columns: list[str] = field(default_factory=list)
+    decimal_cells: dict[str, list[str]] = field(default_factory=dict)
 
     # ------------------------------------------------------------------ 加载/保存
 
@@ -53,6 +70,12 @@ class ReviewSession:
             session.corrections = [Correction(**c) for c in raw.get("corrections", [])]
             session.deleted_indices = raw.get("deleted_indices", [])
             session.added_records = raw.get("added_records", [])
+            session.decimal_cells = raw.get("decimal_cells") or {}
+            for change in session.corrections:
+                if 0 <= change.record_index < len(session.records) and not change.field.startswith('__'):
+                    session.records[change.record_index][change.field] = change.corrected_value
+            session.delete_columns(raw.get('deleted_columns', []))
+            session.delete_columns(raw.get("deleted_columns", []))
         return session
 
     def save(self, directory: Optional[Path] = None) -> Path:
@@ -60,9 +83,13 @@ class ReviewSession:
         payload = {
             "corrections": [c.to_dict() for c in self.corrections],
             "deleted_indices": sorted(self.deleted_indices),
+            "deleted_columns": list(self.deleted_columns),
             "added_records": self.added_records,
+            "deleted_columns": self.deleted_columns,
             "records": self.effective_records(),
         }
+        if self.decimal_cells:
+            payload['decimal_cells'] = self.decimal_cells
         path = directory / "corrections.json"
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return path
@@ -70,12 +97,11 @@ class ReviewSession:
     # ------------------------------------------------------------------ 操作
 
     def edit(self, record_index: int, field: str, new_value, reason: str) -> None:
-        if record_index >= len(self.records):
-            raise IndexError(f"记录下标越界: {record_index}")
-        old_value = self.records[record_index].get(field)
+        record = self.row(record_index)
+        old_value = record.get(field)
         if old_value == new_value:
             return
-        self.records[record_index][field] = new_value
+        record[field] = new_value
         self.corrections.append(Correction(
             record_index=record_index, field=field,
             original_value=old_value, corrected_value=new_value,
@@ -87,7 +113,7 @@ class ReviewSession:
             self.deleted_indices.append(record_index)
             self.corrections.append(Correction(
                 record_index=record_index, field="__delete__",
-                original_value=self.records[record_index].get("y_value"),
+                original_value=self.row(record_index).get("y_value"),
                 corrected_value=None, correction_reason=reason,
             ))
 
@@ -129,13 +155,35 @@ class ReviewSession:
 
     def effective_records(self) -> list[dict]:
         """应用删除与新增后的记录集（原记录顺序保持）。"""
-        kept = [r for i, r in enumerate(self.records) if i not in self.deleted_indices]
-        return kept + self.added_records
+        return [r for i, r in enumerate([*self.records, *self.added_records]) if i not in self.deleted_indices]
+
+    def export_records(self, indices=None):
+        """Attach only presentation metadata to a detached record for the paper workbook."""
+        if indices is None:
+            indices = range(len(self.records) + len(self.added_records))
+        rows = []
+        for index in indices:
+            if index in self.deleted_indices:
+                continue
+            record = self.row(index)
+            fields = [key for key in self.decimal_cells.get(str(index), ())
+                      if review_decimal_text(record, key) is not None]
+            rows.append(dict(record, _review_decimal_fields=fields) if fields else record)
+        return rows
+
+    def row(self, index):
+        return self.records[index] if index < len(self.records) else self.added_records[index-len(self.records)]
+
+    def delete_columns(self, fields):
+        self.deleted_columns = list(dict.fromkeys([*self.deleted_columns, *fields]))
+        for record in [*self.records, *self.added_records]:
+            for key in fields:
+                record.pop(key, None)
 
     # ------------------------------------------------------------------ 查询
 
     def low_confidence_indices(self, threshold: float = 0.6) -> list[int]:
-        return [i for i, r in enumerate(self.records) if (r.get("confidence") or 0) < threshold]
+        return [i for i, r in enumerate([*self.records, *self.added_records]) if (r.get("confidence") or 0) < threshold]
 
     def stats(self) -> dict:
         by_field: dict[str, int] = {}

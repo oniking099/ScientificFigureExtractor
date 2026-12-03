@@ -187,9 +187,9 @@ class AutomationServer(QObject):
             "stage": stage,
             "document": {"path": str(getattr(w._document, "path", "") if w._document else ""),
                          "page_count": w._document.page_count if w._document else 0},
-            "banner_visible": getattr(w, "_analysis_banner", None) is not None,
-            "banner_text": (w._analysis_banner.text()
-                            if getattr(w, "_analysis_banner", None) else ""),
+            "banner_visible": (w.operation_status._primary_token in w._analysis_tokens
+                               and w.operation_status.overlay.isVisible()),
+            "banner_text": self._cmd_get_banner_text({})["text"],
             "status_bar": w.statusBar().currentMessage(),
             "pending_dialog": pending,   # §5.3：发现"卡在等人工"而非干等超时
             "targets": [{"kind": t.kind, "panels": len(t.panels)}
@@ -239,16 +239,14 @@ class AutomationServer(QObject):
         return {"ok": True, "target_id": target.target_id}
 
     def _cmd_wait_analysis(self, cmd):
-        """等待后台分析完成：以进度 banner 生命周期为信号（创建于
-        _analyze_and_register、消失于 _on_v4_analysis_ready，均在 GUI 线程，
-        无基线竞态——快 worker 会在 wait_analysis 连接前就完成注册）。"""
+        """等待后台分析注册完成，包括尚未达到弹窗阈值的任务。"""
         import time as _time
 
         timeout = float(cmd.get("timeout", 60))
         t0 = _time.monotonic()
         while _time.monotonic() - t0 < timeout:
             QApplication.processEvents()
-            if getattr(self._window, "_analysis_banner", None) is None:
+            if not self._window._analysis_tokens:
                 for _ in range(10):        # 让注册后的 UI 刷新落地
                     QApplication.processEvents()
                 state = self._cmd_state({})
@@ -339,7 +337,11 @@ class AutomationServer(QObject):
         return {"ok": True}
 
     def _cmd_confirm_crop(self, cmd):
-        self._window.axis_page._confirm_crop_rect()
+        page = self._window.axis_page
+        if page.has_pending_region() and not page.is_panel_reframing():
+            page.btn_confirm_secondary_region.click()
+        else:
+            page.btn_confirm_crop.click()
         QApplication.processEvents()
         return {"ok": True}
 
@@ -350,8 +352,10 @@ class AutomationServer(QObject):
         return self._cmd_state({})
 
     def _cmd_get_banner_text(self, cmd):
-        banner = getattr(self._window, "_analysis_banner", None)
-        return {"text": banner.text() if banner else ""}
+        window = self._window
+        text = next((task.phase for token, task in window._operation_status.tasks.items()
+                     if token in window._analysis_tokens), "")
+        return {"text": text}
 
     def _cmd_screenshot(self, cmd):
         path = cmd.get("path")

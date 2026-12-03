@@ -1,0 +1,2 @@
+# The CPython native extension is a required, redistributable runtime input.
+!onnxruntime/capi/onnxruntime_pybind11_state.pyd

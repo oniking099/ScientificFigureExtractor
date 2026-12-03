@@ -26,6 +26,77 @@ from ..core.logger import get_logger
 
 logger = get_logger("workbench.schema")
 
+_FIT_STAT = re.compile(r"(?<!\w)(?:AICc?|BIC|(?:adj\.?\s*)?R\s*(?:\^\s*)?[2²]|RMSE)\s*[=:：]\s*[+−-]?(?:\d|\.\d)", re.I)
+
+
+def _duplicates_point_legend(factor, panel):
+    """Collapse only proven legend projections; preserve edits and other factors."""
+    if panel is None or factor.get('value_source') not in ('legend', 'series', 'series_name', 'semantic_capture'):
+        return False
+    field = 'factor:' + str(factor.get('name', ''))
+    settings = panel.point_table
+    if (field in settings.get('headers', {}) or field in settings.get('cleared_fields', [])
+            or field in settings.get('deleted_fields', [])):
+        return False
+    points = [(s, p) for s in panel.series for p in s.points]
+    if not points:
+        return False
+    for series, point in points:
+        bound, value = bound_factor_value(factor, panel.panel_id, series.series_id)
+        if not bound:
+            value = series.name if series.name in factor.get('levels', []) else None
+        values = point.extra.get('table_values', {})
+        if (value is None or field in values or field in point.extra.get('manual_fields', [])
+                or point.extra.get('legend_semantics', {}).get('value') != value
+                or values.get('series') != value):
+            return False
+    return True
+
+
+def point_table_factors(schema, panel=None):
+    """Return table columns for this panel, keeping inferred titles in the source schema."""
+    factors = []
+    for factor in schema.experiment_factors if schema else ():
+        if panel is not None and factor.get('source')=='x-axis' and not has_bound_factor(factor):
+            name = str(factor.get('name',''))
+            field = 'factor:' + name
+            x_title = panel.point_table.get('headers',{}).get('x_value') or (schema.x_var or {}).get('name','')
+            if (name and name.casefold()==str(x_title).casefold()
+                    and 'x_value' not in panel.point_table.get('deleted',())
+                    and field not in panel.point_table.get('headers',{})
+                    and not any(field in p.extra.get('table_values',{}) for s in panel.series for p in s.points)):
+                continue
+        if _duplicates_point_legend(factor, panel):
+            continue
+        name = str(factor.get("name", ""))
+        generic_group = name.strip().casefold() == "group"
+        if generic_group and (schema.sources.get("experiment_factors") in ("rule", "llm")
+                              or has_bound_factor(factor)):
+            # A guessed figure-wide "group" (often a legend read as one title) is
+            # not a point column. Keep any explicit local binding or table edits.
+            field = f"factor:{name}"
+            if panel is None or not (
+                panel.panel_id in factor.get("panel_id_map", {})
+                or panel.panel_id in factor.get("series_id_map", {})
+                or field in panel.point_table.get("headers", {})
+                or field in panel.point_table.get("cleared_fields", [])
+                or any(field in p.extra.get("table_values", {}) for s in panel.series for p in s.points)
+            ):
+                continue
+            factors.append(factor)
+            continue
+        title_factor = factor.get("value_source") == "panel_title" or generic_group
+        if title_factor and not has_bound_factor(factor):
+            levels = factor.get("levels", [])
+            kept = [value for value in levels if not _FIT_STAT.search(str(value))]
+            if levels and not kept:
+                continue
+            if len(kept) != len(levels):
+                factor = {**factor, "levels": kept, "panel_map": {
+                    key: value for key, value in factor.get("panel_map", {}).items() if value in kept}}
+        factors.append(factor)
+    return factors
+
 
 def rotated_title_consensus(readings):
     """Accept a title name agreed by independent OCR scales; units need full agreement."""
@@ -111,12 +182,14 @@ def extract_highlights(document, max_per_page: int = 50) -> list[dict]:
     PyMuPDF page.annots() Highlight（type 8）+ rect 取词；12 篇实测 11 篇有、
     每篇 5-13 处。schema 输入优先级的第一位。
     """
+    from ..core.task_feedback import progress_checkpoint
     doc = getattr(document, "_doc", None)
     if doc is None:
         return []
     out: list[dict] = []
     try:
         for page_index in range(doc.page_count):
+            progress_checkpoint()
             page = doc[page_index]
             for annot in page.annots() or []:
                 if annot.type[0] != 8:   # 8 = Highlight
@@ -142,10 +215,10 @@ def build_rule_schema(target) -> FigureSchema:
     schema = FigureSchema(figure_no=getattr(target, "figure_no", ""))
     schema.sources["figure_no"] = "caption"
     panels = target.panels
-    x_labels = {g.label for p in panels for g in p.axis_groups if g.role == "x" and g.label}
-    if x_labels:
-        label = sorted(x_labels)[0]
-        schema.x_var = {"name": label, "unit": ""}
+    x_labels = {(g.label, g.unit) for p in panels for g in p.axis_groups if g.role == "x" and g.label}
+    if len(x_labels) == 1:
+        label, unit = x_labels.pop()
+        schema.x_var = {"name": label, "unit": unit}
         schema.sources["x_var"] = "rule"
     from .metric_units import split_metric_label
     for panel in panels:
@@ -181,7 +254,7 @@ def build_rule_schema(target) -> FigureSchema:
     # 图例系列名（78 xlsx 普查：treatment 平均 2 列）——列数按框选内容
     # 动态变化（用户实测"subsp.ilex 只写 ilex、ballota 也标 ilex"的根因
     # 就是列被固定成 1 列）
-    titles = [p.title for p in panels if getattr(p, "title", "")]
+    titles = [p.title for p in panels if getattr(p, "title", "") and not _FIT_STAT.search(p.title)]
     if titles:
         uniq = list(dict.fromkeys(titles))          # 保序去重
         if not schema.experiment_factors:
@@ -189,9 +262,14 @@ def build_rule_schema(target) -> FigureSchema:
                 {"name": "group", "levels": uniq,
                  "value_source": "panel_title",
                  "panel_map": {p.label: p.title for p in panels
-                               if getattr(p, "title", "")}},
+                               if p.title in uniq}},
             ]
             schema.sources["experiment_factors"] = "rule"
+            if all(p.title and p.collection.get('printed_panel_identity',{}).get('species')==p.title
+                   for p in panels):
+                factor = schema.experiment_factors[0]
+                factor.pop('panel_map', None)
+                factor['panel_id_map'] = {p.panel_id:p.title for p in panels}
     preserve_confirmed_schema(target, schema)
     return schema
 

@@ -188,7 +188,8 @@ def test_axis_page_real_mouse_drag_crop_handle(qapp):
     page.resize(1000, 640)
     page.image_view.zoom_to(1.0)
     QApplication.processEvents()
-    assert not page.btn_confirm_crop.isEnabled()
+    assert page.action_isolation.isEnabled() and not page.has_pending_region()
+    page.action_isolation.trigger()
     rect = page._crop_rect_item.rect()               # 默认 80..520
     # 拖右下角手柄（se）
     drag(page.image_view, rect.right(), rect.bottom(),
@@ -196,7 +197,7 @@ def test_axis_page_real_mouse_drag_crop_handle(qapp):
     new_rect = page._crop_rect_item.rect()
     assert abs(new_rect.right() - (rect.right() + 40)) < 4, \
         f"真鼠标拖裁剪框手柄未生效：right {rect.right()} → {new_rect.right()}"
-    assert page.btn_confirm_crop.isEnabled(), "拖动后确认按钮应使能"
+    assert page.btn_confirm_secondary_region.isEnabled(), "拖动后确认按钮应使能"
 
 
 def test_left_drag_empty_area_pans(qapp):
@@ -227,11 +228,12 @@ def test_axis_crop_box_stable_across_table_edit(qapp):
     page.resize(1000, 640)
     page.image_view.zoom_to(1.0)
     QApplication.processEvents()
+    page.action_isolation.trigger()
     rect = page._crop_rect_item.rect()               # 默认 80..520
     drag(page.image_view, rect.right(), rect.bottom(),
          rect.right() + 40, rect.bottom() + 40)      # 真鼠标拖 se 手柄（未确认）
     before = page._crop_rect_item.rect()
-    assert page.btn_confirm_crop.isEnabled()
+    assert page.btn_confirm_secondary_region.isEnabled()
     table = next(refs["table"] for refs in page._group_widgets.values()
                  if refs["group"] is panel.axis_groups[0])
     table.item(0, 1).setText("150")                  # 表格改像素→重画链

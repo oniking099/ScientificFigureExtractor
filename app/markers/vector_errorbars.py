@@ -387,5 +387,70 @@ def errorbar_pixel_fields(bar: VectorErrorbar) -> tuple[float, float]:
     return (float(bar.upper_y), float(bar.lower_y))
 
 
+def native_endpoint_candidates(drawings, transform, x, y, width, bounds, *, marker_height=0.):
+    """Match a stem touching this object to a centered, distinct cap in the same panel."""
+    from ..workbench.vertical_error import Endpoint
+
+    if width <= 0:
+        return []
+    stems, caps = [], []
+    tolerance = .045 * width
+    for drawing in drawings:
+        rect = drawing.get("rect")
+        if rect is None:
+            continue
+        x0, y0 = transform.page_to_analysis(rect.x0, rect.y0)
+        x1, y1 = transform.page_to_analysis(rect.x1, rect.y1)
+        if x < x0 - .3 * width or x > x1 + .3 * width or y0 > bounds[3] or y1 < bounds[1]:
+            continue
+        items = drawing.get("items", ())
+        filled_rects = (drawing.get("fill") is not None and drawing.get("fill_opacity", 1) > 0
+                        and all(item[0] == "re" for item in items))
+        for item in items:
+            cap_thickness = tolerance
+            if item[0] == "l":
+                (ax, ay), (bx, by) = (transform.page_to_analysis(p.x, p.y) for p in item[1:3])
+                low, high = sorted((ay, by))
+                mid = (ax + bx) / 2
+                if (abs(ax-bx) <= tolerance and abs(mid-x) <= .15 * width
+                        and low - tolerance - marker_height / 2 <= y <= high + tolerance + marker_height / 2):
+                    stems.append((mid, low, high))
+            elif item[0] == "re":
+                box = item[1]
+                ax, ay = transform.page_to_analysis(box.x0, box.y0)
+                bx, by = transform.page_to_analysis(box.x1, box.y1)
+                if filled_rects:
+                    thickness, length = abs(ax-bx), abs(ay-by)
+                    mid = (ax+bx)/2
+                    if (0 < thickness <= .10*width and length >= 2*thickness
+                            and abs(mid-x) <= .15*width
+                            and min(ay,by)-tolerance-marker_height/2 <= y
+                                <= max(ay,by)+tolerance+marker_height/2):
+                        stems.append((mid,min(ay,by),max(ay,by)))
+                    # A filled cap has measurable thickness. Constrain it both
+                    # to its own span and to the associated body/marker width.
+                    cap_thickness = max(tolerance,min(.10*width,.25*thickness))
+            else:
+                continue
+            cap_limit = (1.8 if marker_height else .85) * width
+            if (abs(ay-by) <= cap_thickness and .1 * width <= abs(ax-bx) <= cap_limit
+                    and min(ax, bx) < x < max(ax, bx)):
+                caps.append((min(ax, bx), max(ax, bx), (ay+by)/2))
+
+    candidates = []
+    for sx, low, high in stems:
+        for end in (low, high):
+            if abs(end-y) <= max(tolerance, marker_height / 2) or not bounds[1] <= end <= bounds[3]:
+                continue
+            for left, right, cap_y in caps:
+                if abs(cap_y-end) > tolerance or not left < sx < right:
+                    continue
+                # Bilateral support near the middle is stronger than an eccentric join.
+                balance = min(sx-left, right-sx) / (right-left)
+                score = .95 if balance >= .3 else .8
+                candidates.append(Endpoint(sx, cap_y, "vector", score, "原生竖茎与横帽相接"))
+    return candidates
+
+
 def point_from(x: float, y: float) -> Point:
     return Point(x, y)

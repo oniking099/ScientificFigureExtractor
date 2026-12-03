@@ -29,6 +29,7 @@ TASK_TIMEOUTS = {
     "propose": 30,       # 提点（禁思考）
     "axis_ticks": 30,    # 读刻度（禁思考）
     "verify": 180,       # 判别（开思考，后台线程）
+    "table_structure": 120,  # 多级表的逐框 ID 分配
     "default": 30,
 }
 
@@ -42,6 +43,7 @@ PROMPT_TASK = {
     "P5": "verify",
     "P6": "classify",
     "P7": "default",
+    "TableStructure": "table_structure",
 }
 
 _global_cache: Optional[VLMCache] = None
@@ -101,15 +103,20 @@ def vlm_call(prompt_name: str, prompt_xml: str, prompt_version: str,
         if project_cache is not None:
             project_cache[key] = hit
         return hit
+    from app.core.task_feedback import TaskCancelled, check_stop
     try:
+        check_stop()
         data = resolver._chat_json(prompt_xml, image_png=image_png,
                                    max_tokens=max_tokens,
                                    disable_thinking=(thinking == "disabled"))
+    except TaskCancelled:
+        raise
     except Exception as exc:  # 网络/解析异常一律降级不抛
         logger.warning("VLM 调用失败（%s %s）：%s", prompt_name, thinking, exc)
         return None
     if data is None:
         return None
+    check_stop()
     gcache.put(key, data, meta={"prompt": prompt_name, "thinking": thinking,
                                 **(meta or {})})
     if project_cache is not None:

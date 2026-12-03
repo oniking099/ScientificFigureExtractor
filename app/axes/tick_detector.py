@@ -66,7 +66,7 @@ def select_x_tick_items(
 
 def select_y_tick_items(
     items: list[OCRItem], axis_x: float, y_min: float, y_max: float,
-    *, left: bool = True, band_width: Optional[float] = None,
+    *, left: bool = True, band_width: Optional[float] = None, model_type: str | None = None,
 ) -> list[OCRItem]:
     """筛选 Y 轴刻度候选：位于轴线左侧、垂直落在 plot 范围内的短文本。"""
     if band_width is None:
@@ -109,7 +109,7 @@ def select_y_tick_items(
                 columns.append([item])
 
         def numeric_count(column):
-            return sum(parse_tick(i.text) is not None for i in column)
+            return sum(parse_tick(i.text, model_type=model_type) is not None for i in column)
 
         column = max(columns, key=lambda c: (numeric_count(c), len(c),
                                              -abs(median(edge(i) for i in c) - axis_x)))
@@ -164,12 +164,12 @@ def exclude_boundary_reset_ticks(items: list, y_min: float, y_max: float) -> tup
     return [i for i in items if i is not rejected], [rejected]
 
 
-def items_to_ticks(items: list, *, axis: str) -> list[Tick]:
+def items_to_ticks(items: list, *, axis: str, model_type: str | None = None) -> list[Tick]:
     """OCR item / TextItem → Tick（语义解析；未解析的保留为 category 候选，降置信）。"""
     ticks: list[Tick] = []
     for item in items:
         raw = getattr(item, "raw_text", None) or item.text
-        parsed = parse_tick(item.text)
+        parsed = parse_tick(item.text, model_type=model_type)
         pixel = _item_center_x(item) if axis == "x" else _item_center_y(item)
         if parsed:
             kind, value, normalized = parsed
@@ -183,6 +183,11 @@ def items_to_ticks(items: list, *, axis: str) -> list[Tick]:
                      value=float("nan"), kind="category",
                      confidence=getattr(item, "confidence", 0.9) * 0.8, bbox=item.bbox)
             )
+    # A bare four-digit label on a measured numeric sequence shares its scale.
+    if model_type is None and sum(t.kind == "numeric" for t in ticks) >= 2 and not any(
+            t.kind in ("month", "full-date", "quarter") for t in ticks):
+        ticks = [replace(t, kind="numeric", value=float(t.text)) if t.kind == "year" else t
+                 for t in ticks]
     if axis == "y" and sum(1 for t in ticks if t.kind == "numeric") >= 3:
         import re as _re
 
@@ -193,7 +198,7 @@ def items_to_ticks(items: list, *, axis: str) -> list[Tick]:
             if t.kind == "category":
                 m = _cross.match((t.raw_text or t.text or "").strip())
                 if m:
-                    parsed = parse_tick(m.group(1) or m.group(2))
+                    parsed = parse_tick(m.group(1) or m.group(2), model_type=model_type)
                     if parsed:
                         kind, val, norm = parsed
                         rebuilt.append(replace(t, text=norm, value=val, kind=kind))
@@ -280,6 +285,6 @@ def merge_multilevel_time_ticks(ticks: list[Tick]) -> list[Tick]:
 
 
 def _ts_to_dt(timestamp: float):
-    from datetime import datetime
+    from ..utils.dates import date_from_seconds
 
-    return datetime.fromtimestamp(timestamp)
+    return date_from_seconds(timestamp)

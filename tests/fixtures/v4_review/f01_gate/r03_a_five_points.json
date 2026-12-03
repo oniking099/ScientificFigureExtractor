@@ -1,0 +1,41 @@
+{
+  "schema": "f01-batch-truth/1",
+  "truth_id": "r03_a_five_points",
+  "description": "R03 A 紧右框五点图独立真值（单 Y 轴）",
+  "source": {
+    "kind": "pdf_vector_geometry",
+    "pdf_relative": "测试产物/协同验收/20261023_04_X刻度归属/输入/20261023_R03_A_紧右框五点.pdf",
+    "pdf_sha256": "c391d41b3ae3179cdaa36fbd52bdcc6d824222b95f157232a164e81ddd3eca21",
+    "derivation": "5 个数据对象取自输入 PDF 矢量层圆心（pymupdf get_drawings 实测 (61,55)/(62,95)/(101,72)/(143,125)/(182,80)）；数值换算来自刻度词几何：x 刻度线位于 60/100/140/180 标注 1/2/3/4（线性，x=(cx-20)/40），左 Y 刻度线位于 20..170 标注 5..0（线性，y=(170-cy)/30）。核验记录见 测试产物/人工验收/20261024_02_A02_P1真实VLM定标契约/证据核验报告.md 与 20261024_03_A02_离线GUI复测/复测结论.md。",
+    "independence": "真值只由输入 PDF 的矢量层与生成参数决定，独立于被测工程的任何预测/轴模型结果；不得用被测工程输出反填本文件。"
+  },
+  "tolerances": {
+    "position_pt": 0.03,
+    "value": 0.003,
+    "scope_note": "本容差为该输入（300dpi 矢量合成五点图）专属冻结口径；新文献必须另建真值文件并按其来源另定容差，不得自动套用。"
+  },
+  "expected": {
+    "panel_count": 1,
+    "series_count": 1,
+    "series_names": ["Series 1"],
+    "axes": [
+      {"axis_id": "x", "role": "x", "side": "bottom", "tick_values": [1, 2, 3, 4]},
+      {"axis_id": "y_left", "role": "y", "side": "left", "tick_values": [0, 1, 2, 3, 4, 5]}
+    ],
+    "series_bind_to": {"role": "y", "side": "left", "tick_values": [0, 1, 2, 3, 4, 5]},
+    "objects": [
+      {"object_id": "circle-01", "x_pt": 61.0, "y_pt": 55.0, "x_value": 1.025, "y_value": 3.8333333333333335, "series_index": 0},
+      {"object_id": "circle-02", "x_pt": 62.0, "y_pt": 95.0, "x_value": 1.05, "y_value": 2.5, "series_index": 0},
+      {"object_id": "circle-03", "x_pt": 101.0, "y_pt": 72.0, "x_value": 2.025, "y_value": 3.2666666666666666, "series_index": 0},
+      {"object_id": "circle-04", "x_pt": 143.0, "y_pt": 125.0, "x_value": 3.075, "y_value": 1.5, "series_index": 0},
+      {"object_id": "circle-05", "x_pt": 182.0, "y_pt": 80.0, "x_value": 4.05, "y_value": 3.0, "series_index": 0}
+    ]
+  },
+  "excel": {
+    "sheet": "Sheet1",
+    "header_row": 4,
+    "x_header": "x",
+    "metric_header_default": "value",
+    "series_header": "treatment"
+  }
+}

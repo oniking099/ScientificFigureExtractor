@@ -1,0 +1,725 @@
+{
+  "target_id": "tgt-ce55b94b",
+  "page_no": 8,
+  "bbox_pt": [
+    80.85937499999996,
+    589.2187499999997,
+    516.7968749999997,
+    721.4062499999995
+  ],
+  "kind": "chart",
+  "selection_method": "MANUAL",
+  "auto_confidence": 0.0,
+  "auto_evidence": [
+    "[V4判型/vlm] kind=chart chart_type=bar conf=0.95 reason=框内为 1×2 双子图柱状组合，含图例与误差线"
+  ],
+  "source_dpi": 120.0,
+  "analysis_dpi": 300.0,
+  "transform": {
+    "page_no": 8,
+    "bbox_pt": [
+      80.85937499999996,
+      589.2187499999997,
+      516.7968749999997,
+      721.4062499999995
+    ],
+    "dpi": 300.0,
+    "clip_pt": [
+      80.85937499999996,
+      589.2187499999997,
+      516.7968749999997,
+      721.4062499999995
+    ],
+    "sub_origin": [
+      0.0,
+      0.0
+    ],
+    "sub_scale": 1.0
+  },
+  "panels": [
+    {
+      "panel_id": "pan-5243312a",
+      "label": "a",
+      "title": "Ambient air Elevated 03",
+      "bbox_analysis": [
+        0.0,
+        0,
+        909.625,
+        551
+      ],
+      "plot_bbox_analysis": [
+        174.0,
+        92.0,
+        868.0,
+        487.0
+      ],
+      "isolation_bbox": [
+        174.0,
+        92.0,
+        868.0,
+        487.0
+      ],
+      "axis_groups": [
+        {
+          "group_id": "axg-81b377aa",
+          "role": "x",
+          "side": "bottom",
+          "label": "",
+          "unit": "",
+          "ticks": [
+            {
+              "tick_id": "tick-f2ead214",
+              "pixel": 348.0,
+              "value": 7.0,
+              "text": "07",
+              "kind": "month",
+              "source": "auto",
+              "confidence": 0.9990291595458984
+            },
+            {
+              "tick_id": "tick-37b0bf29",
+              "pixel": 694.0,
+              "value": 9.0,
+              "text": "09",
+              "kind": "month",
+              "source": "auto",
+              "confidence": 0.9999287128448486
+            }
+          ],
+          "tick_color": null,
+          "model_type": "linear",
+          "model_params": {
+            "a": 0.005780346820809248,
+            "b": 4.988439306358382,
+            "broken": false,
+            "segments": []
+          },
+          "fit_error": {
+            "r2": 1.0,
+            "rmse": 0.0,
+            "normalized_rmse": 0.0,
+            "monotonic": true
+          },
+          "confidence": 0.7,
+          "review_state": "CONFIRMED",
+          "pixel_to_value_cache": {}
+        },
+        {
+          "group_id": "axg-8096a450",
+          "role": "y",
+          "side": "left",
+          "label": "",
+          "unit": "",
+          "ticks": [
+            {
+              "tick_id": "tick-2d1a3c18",
+              "pixel": 88.0,
+              "value": 12.0,
+              "text": "12",
+              "kind": "numeric",
+              "source": "auto",
+              "confidence": 0.9998965859413147
+            },
+            {
+              "tick_id": "tick-f8a4a3db",
+              "pixel": 189.0,
+              "value": 9.0,
+              "text": "9",
+              "kind": "numeric",
+              "source": "auto",
+              "confidence": 0.9965229034423828
+            },
+            {
+              "tick_id": "tick-9828ce01",
+              "pixel": 288.5,
+              "value": 6.0,
+              "text": "6",
+              "kind": "numeric",
+              "source": "auto",
+              "confidence": 0.9981769323348999
+            },
+            {
+              "tick_id": "tick-c7f10bdf",
+              "pixel": 387.0,
+              "value": 3.0,
+              "text": "3",
+              "kind": "numeric",
+              "source": "auto",
+              "confidence": 0.9998525381088257
+            },
+            {
+              "tick_id": "tick-94bd2cad",
+              "pixel": 483.5,
+              "value": 0.0,
+              "text": "0",
+              "kind": "numeric",
+              "source": "auto",
+              "confidence": 0.9767242670059204
+            }
+          ],
+          "tick_color": null,
+          "model_type": "linear",
+          "model_params": {
+            "a": -0.030322185189441825,
+            "b": 14.730893000804505,
+            "broken": false,
+            "segments": []
+          },
+          "fit_error": {
+            "r2": 0.9998985222444814,
+            "rmse": 0.04273873652011167,
+            "normalized_rmse": 0.0035615613766759725,
+            "monotonic": true
+          },
+          "confidence": 0.95,
+          "review_state": "CONFIRMED",
+          "pixel_to_value_cache": {}
+        }
+      ],
+      "series": [
+        {
+          "series_id": "ser-ac33ac31",
+          "name": "Series 1",
+          "axis_group_id": "axg-8096a450",
+          "color_bgr": null,
+          "marker_shape": "",
+          "points": [
+            {
+              "point_id": "pt-07369ec8",
+              "pixel_x": 314.0853658536586,
+              "pixel_y": 223.5548780487805,
+              "x_value": 6.803961652333287,
+              "y_value": 7.952220588606299,
+              "error": 0.6722650326146988,
+              "error_upper": 0.6722650326146988,
+              "error_lower": null,
+              "error_pixel_upper": 201.38414634146343,
+              "error_pixel_lower": null,
+              "confidence": 1.0,
+              "review_state": "MANUAL_CORRECTED",
+              "source": "manual",
+              "original_y_value": 7.952220588606299,
+              "correction_reason": "图上人工添加",
+              "extra": {
+                "manual_added": true,
+                "original_error": {
+                  "error": null,
+                  "upper": null,
+                  "lower": null,
+                  "pixel_upper": null,
+                  "pixel_lower": null
+                },
+                "manual_error_endpoint": {
+                  "x": 280.82926829268297,
+                  "y": 201.38414634146343
+                },
+                "manual_fields": [
+                  "error"
+                ]
+              }
+            },
+            {
+              "point_id": "pt-cfd35d10",
+              "pixel_x": 463.7378048780488,
+              "pixel_y": 332.5609756097561,
+              "x_value": 7.669004652474271,
+              "y_value": 4.646917511584034,
+              "error": 0.840331290768372,
+              "error_upper": 0.840331290768372,
+              "error_lower": null,
+              "error_pixel_upper": 304.8475609756098,
+              "error_pixel_lower": null,
+              "confidence": 1.0,
+              "review_state": "MANUAL_CORRECTED",
+              "source": "manual",
+              "original_y_value": 4.646917511584034,
+              "correction_reason": "图上人工添加",
+              "extra": {
+                "manual_added": true,
+                "original_error": {
+                  "error": null,
+                  "upper": null,
+                  "lower": null,
+                  "pixel_upper": null,
+                  "pixel_lower": null
+                },
+                "manual_error_endpoint": {
+                  "x": 417.5487804878049,
+                  "y": 304.8475609756098
+                },
+                "manual_fields": [
+                  "error"
+                ]
+              }
+            },
+            {
+              "point_id": "pt-73beb568",
+              "pixel_x": 676.2073170731708,
+              "pixel_y": 325.1707317073171,
+              "x_value": 8.897152121810237,
+              "y_value": 4.871005855788933,
+              "error": 0.4481766884098004,
+              "error_upper": 0.4481766884098004,
+              "error_lower": null,
+              "error_pixel_upper": 310.390243902439,
+              "error_pixel_lower": null,
+              "confidence": 1.0,
+              "review_state": "MANUAL_CORRECTED",
+              "source": "manual",
+              "original_y_value": 4.871005855788933,
+              "correction_reason": "图上人工添加",
+              "extra": {
+                "manual_added": true,
+                "original_error": {
+                  "error": null,
+                  "upper": null,
+                  "lower": null,
+                  "pixel_upper": null,
+                  "pixel_lower": null
+                },
+                "manual_error_endpoint": {
+                  "x": 630.0182926829268,
+                  "y": 310.390243902439
+                },
+                "manual_fields": [
+                  "error"
+                ]
+              }
+            },
+            {
+              "point_id": "pt-b9b783e7",
+              "pixel_x": 805.5365853658537,
+              "pixel_y": 376.9024390243903,
+              "x_value": 9.644720146623431,
+              "y_value": 3.302387446354638,
+              "error": 0.6722650326146979,
+              "error_upper": 0.6722650326146979,
+              "error_lower": null,
+              "error_pixel_upper": 354.7317073170732,
+              "error_pixel_lower": null,
+              "confidence": 1.0,
+              "review_state": "MANUAL_CORRECTED",
+              "source": "manual",
+              "original_y_value": 3.302387446354638,
+              "correction_reason": "图上人工添加",
+              "extra": {
+                "manual_added": true,
+                "original_error": {
+                  "error": null,
+                  "upper": null,
+                  "lower": null,
+                  "pixel_upper": null,
+                  "pixel_lower": null
+                },
+                "manual_error_endpoint": {
+                  "x": 757.5,
+                  "y": 354.7317073170732
+                },
+                "manual_fields": [
+                  "error"
+                ]
+              }
+            }
+          ],
+          "review_state": "CONFIRMED"
+        }
+      ],
+      "warnings": [],
+      "significance_marks": []
+    },
+    {
+      "panel_id": "pan-9c0889b8",
+      "label": "b",
+      "title": "",
+      "bbox_analysis": [
+        909.625,
+        0,
+        1818,
+        551
+      ],
+      "plot_bbox_analysis": [
+        1039.0,
+        96.0,
+        1732.0,
+        489.0
+      ],
+      "isolation_bbox": [
+        1039.0,
+        96.0,
+        1732.0,
+        489.0
+      ],
+      "axis_groups": [
+        {
+          "group_id": "axg-60d2fdc0",
+          "role": "x",
+          "side": "bottom",
+          "label": "",
+          "unit": "",
+          "ticks": [
+            {
+              "tick_id": "tick-7f717f88",
+              "pixel": 1212.5,
+              "value": 7.0,
+              "text": "07",
+              "kind": "month",
+              "source": "auto",
+              "confidence": 0.9978829622268677
+            },
+            {
+              "tick_id": "tick-6d4aab02",
+              "pixel": 1559.0,
+              "value": 9.0,
+              "text": "09",
+              "kind": "month",
+              "source": "auto",
+              "confidence": 0.9998819828033447
+            }
+          ],
+          "tick_color": null,
+          "model_type": "linear",
+          "model_params": {
+            "a": 0.005772005772005772,
+            "b": 0.0014430014430013571,
+            "broken": false,
+            "segments": []
+          },
+          "fit_error": {
+            "r2": 1.0,
+            "rmse": 0.0,
+            "normalized_rmse": 0.0,
+            "monotonic": true
+          },
+          "confidence": 0.7,
+          "review_state": "PENDING_REVIEW",
+          "pixel_to_value_cache": {}
+        },
+        {
+          "group_id": "axg-9520b910",
+          "role": "y",
+          "side": "left",
+          "label": "gsw (mol",
+          "unit": "",
+          "ticks": [
+            {
+              "tick_id": "tick-f245a503",
+              "pixel": 93.5,
+              "value": 0.12,
+              "text": "0.12",
+              "kind": "numeric",
+              "source": "auto",
+              "confidence": 0.9999411106109619
+            },
+            {
+              "tick_id": "tick-265fdf4e",
+              "pixel": 195.0,
+              "value": 0.09,
+              "text": "0.09",
+              "kind": "numeric",
+              "source": "auto",
+              "confidence": 0.9999511241912842
+            },
+            {
+              "tick_id": "tick-1533df8f",
+              "pixel": 293.0,
+              "value": 0.06,
+              "text": "0.06",
+              "kind": "numeric",
+              "source": "auto",
+              "confidence": 0.9999468326568604
+            },
+            {
+              "tick_id": "tick-255ace9e",
+              "pixel": 391.0,
+              "value": 0.03,
+              "text": "0.03",
+              "kind": "numeric",
+              "source": "auto",
+              "confidence": 0.9997797012329102
+            },
+            {
+              "tick_id": "tick-d7fdfa8b",
+              "pixel": 485.0,
+              "value": 0.0,
+              "text": "0.00",
+              "kind": "numeric",
+              "source": "auto",
+              "confidence": 0.9999330043792725
+            }
+          ],
+          "tick_color": null,
+          "model_type": "linear",
+          "model_params": {
+            "a": -0.0003061224489795918,
+            "b": 0.1496938775510204,
+            "broken": false,
+            "segments": []
+          },
+          "fit_error": {
+            "r2": 0.9997058517284465,
+            "rmse": 0.000727644754530896,
+            "normalized_rmse": 0.0060637062877574675,
+            "monotonic": true
+          },
+          "confidence": 0.95,
+          "review_state": "AUTO_PASSED",
+          "pixel_to_value_cache": {}
+        }
+      ],
+      "series": [
+        {
+          "series_id": "ser-b1ee3194",
+          "name": "Series 1",
+          "axis_group_id": "axg-9520b910",
+          "color_bgr": null,
+          "marker_shape": "",
+          "points": [
+            {
+              "point_id": "pt-fce43b4f",
+              "pixel_x": 1189.829268292683,
+              "pixel_y": 256.8109756097561,
+              "x_value": 6.869144405729773,
+              "y_value": 0.07107827277252364,
+              "error": 0.007918118466898952,
+              "error_upper": 0.007918118466898952,
+              "error_lower": null,
+              "error_pixel_upper": 230.94512195121953,
+              "error_pixel_lower": null,
+              "confidence": 1.0,
+              "review_state": "MANUAL_CORRECTED",
+              "source": "manual",
+              "original_y_value": 0.07107827277252364,
+              "correction_reason": "图上人工添加",
+              "extra": {
+                "manual_added": true,
+                "original_error": {
+                  "error": null,
+                  "upper": null,
+                  "lower": null,
+                  "pixel_upper": null,
+                  "pixel_lower": null
+                },
+                "manual_error_endpoint": {
+                  "x": 1147.3353658536587,
+                  "y": 230.94512195121953
+                },
+                "manual_fields": [
+                  "error"
+                ]
+              }
+            },
+            {
+              "point_id": "pt-b867b3f3",
+              "pixel_x": 1330.2439024390244,
+              "pixel_y": 352.8841463414634,
+              "x_value": 7.679618484496533,
+              "y_value": 0.041668118466898954,
+              "error": 0.008483698357391725,
+              "error_upper": 0.008483698357391725,
+              "error_lower": null,
+              "error_pixel_upper": 325.1707317073171,
+              "error_pixel_lower": null,
+              "confidence": 1.0,
+              "review_state": "MANUAL_CORRECTED",
+              "source": "manual",
+              "original_y_value": 0.041668118466898954,
+              "correction_reason": "图上人工添加",
+              "extra": {
+                "manual_added": true,
+                "original_error": {
+                  "error": null,
+                  "upper": null,
+                  "lower": null,
+                  "pixel_upper": null,
+                  "pixel_lower": null
+                },
+                "manual_error_endpoint": {
+                  "x": 1280.359756097561,
+                  "y": 325.1707317073171
+                },
+                "manual_fields": [
+                  "error"
+                ]
+              }
+            },
+            {
+              "point_id": "pt-4373f89c",
+              "pixel_x": 1548.2560975609756,
+              "pixel_y": 214.3170731707317,
+              "x_value": 8.937986133108083,
+              "y_value": 0.08408661025385764,
+              "error": 0.006786958685913391,
+              "error_upper": 0.006786958685913391,
+              "error_lower": null,
+              "error_pixel_upper": 192.14634146341464,
+              "error_pixel_lower": null,
+              "confidence": 1.0,
+              "review_state": "MANUAL_CORRECTED",
+              "source": "manual",
+              "original_y_value": 0.08408661025385764,
+              "correction_reason": "图上人工添加",
+              "extra": {
+                "manual_added": true,
+                "original_error": {
+                  "error": null,
+                  "upper": null,
+                  "lower": null,
+                  "pixel_upper": null,
+                  "pixel_lower": null
+                },
+                "manual_error_endpoint": {
+                  "x": 1498.3719512195123,
+                  "y": 192.14634146341464
+                },
+                "manual_fields": [
+                  "error"
+                ]
+              }
+            },
+            {
+              "point_id": "pt-75a04042",
+              "pixel_x": 1666.5,
+              "pixel_y": 308.5426829268293,
+              "x_value": 9.62049062049062,
+              "y_value": 0.05524203583872572,
+              "error": 0.006221378795420604,
+              "error_upper": 0.006221378795420604,
+              "error_lower": null,
+              "error_pixel_upper": 288.219512195122,
+              "error_pixel_lower": null,
+              "confidence": 1.0,
+              "review_state": "MANUAL_CORRECTED",
+              "source": "manual",
+              "original_y_value": 0.05524203583872572,
+              "correction_reason": "图上人工添加",
+              "extra": {
+                "manual_added": true,
+                "original_error": {
+                  "error": null,
+                  "upper": null,
+                  "lower": null,
+                  "pixel_upper": null,
+                  "pixel_lower": null
+                },
+                "manual_error_endpoint": {
+                  "x": 1629.548780487805,
+                  "y": 288.219512195122
+                },
+                "manual_fields": [
+                  "error"
+                ]
+              }
+            }
+          ],
+          "review_state": "MANUAL_CORRECTED"
+        },
+        {
+          "series_id": "ser-fd134a72",
+          "name": "Series 2",
+          "axis_group_id": "axg-9520b910",
+          "color_bgr": null,
+          "marker_shape": "",
+          "points": [],
+          "review_state": "MANUAL_CORRECTED"
+        },
+        {
+          "series_id": "ser-46180f15",
+          "name": "Series 3",
+          "axis_group_id": "axg-9520b910",
+          "color_bgr": null,
+          "marker_shape": "",
+          "points": [],
+          "review_state": "MANUAL_CORRECTED"
+        }
+      ],
+      "warnings": [
+        {
+          "code": "SIGNIFICANCE_MARKS",
+          "level": "INFO",
+          "message": "检出显著性符号 1 处（ns）——已按统计标注记录，不作为数据点或误差值（P 档位见导出）"
+        }
+      ],
+      "significance_marks": [
+        {
+          "panel": "b",
+          "text": "ns"
+        }
+      ]
+    }
+  ],
+  "selected_panel_ids": [
+    "pan-5243312a",
+    "pan-9c0889b8"
+  ],
+  "caption": "Fig. 6. Net photosynthetic rate (Asat) and stomatal conductance (gsw) of Eugenia uniﬂora in July and September 2017 under two levels of O3 (ambient air and elevated O3). The bars represent mean ± S.E. (n = 3 plots). Two-way ANOVA: *p < 0.05, **p < 0.01, ns denotes not signiﬁcant.",
+  "chart_type": "bar",
+  "figure_no": "Fig. 6",
+  "figure_schema": {
+    "figure_no": "Fig. 6",
+    "a1_semantic": "Asat & gsw",
+    "experiment_factors": [
+      {
+        "name": "O3 level",
+        "levels": [
+          "ambient air",
+          "elevated O3"
+        ],
+        "source": "caption"
+      }
+    ],
+    "metrics": [
+      {
+        "name": "gsw (mol",
+        "unit": "",
+        "axis": "Y(left)",
+        "panel_id": "pan-9c0889b8",
+        "axis_group_id": "axg-9520b910"
+      }
+    ],
+    "x_var": {
+      "name": "month",
+      "unit": ""
+    },
+    "replication": "3",
+    "error_notation": {
+      "significance": [
+        {
+          "stars": "*",
+          "p": "0.05"
+        },
+        {
+          "stars": "**",
+          "p": "0.01"
+        }
+      ],
+      "significance_marks": [
+        {
+          "panel": "b",
+          "text": "ns"
+        }
+      ]
+    },
+    "stats_rows": [
+      "Two-way ANOVA"
+    ],
+    "sources": {
+      "figure_no": "caption",
+      "metrics": "rule",
+      "replication": "caption",
+      "error_notation": "caption",
+      "experiment_factors": "llm",
+      "a1_semantic": "llm",
+      "x_var": "llm",
+      "stats_rows": "llm"
+    }
+  },
+  "table_cells": [],
+  "table_header_rows": 1,
+  "no_split": false,
+  "semantic_report": null,
+  "non_metric_series": [],
+  "confirmed_excluded_series_ids": [],
+  "continue_table_from": "",
+  "merged_into": "",
+  "created_at": 1793104228.529771
+}

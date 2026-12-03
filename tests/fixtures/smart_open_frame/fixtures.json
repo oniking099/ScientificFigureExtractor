@@ -1,0 +1,71 @@
+{
+ "pinto_bean.png": {
+  "source_release": "20261202-105808-682878",
+  "source_request": "dd176c36570849f6a8909d8d16832d35-0438edb7afc5",
+  "source_png": "D:\\project\\ACP\\dist\\工程关联\\20261202-105808-682878\\ScientificFigureExtractor\\_internal\\.tmp\\smart_calibration\\requests\\dd176c36570849f6a8909d8d16832d35-0438edb7afc5\\7467cf95d88f4fe985aabcc58fb4ff10\\image_2.png",
+  "source_sha256": "9bfce2baed8b37a2169e3c4cbb86566203b895cd0ce1a5c902ab5a8d26485c78",
+  "crop": [
+   140,
+   125,
+   800,
+   560
+  ],
+  "size": [
+   660,
+   435
+  ],
+  "nominal_in_crop": [
+   127.19200000000001,
+   44.80000000000001,
+   595.192,
+   387.20000000000005
+  ],
+  "truth": "工程130 第8页 Fig.4A Pinto bean；L 形轴、深色刻线；基线 y=481，纵轴 x=273–274"
+ },
+ "project20_left.png": {
+  "source_release": "20261125-214107-148646",
+  "source_request": "a498c72ae64e44f3b380534448cde1d8-56393969de64",
+  "source_png": "D:\\project\\ACP\\dist\\工程关联\\20261125-214107-148646\\ScientificFigureExtractor\\_internal\\.tmp\\smart_calibration\\requests\\a498c72ae64e44f3b380534448cde1d8-56393969de64\\13c3c687374145958e8acf83c85dd569\\image_2.png",
+  "source_sha256": "6fe6bfa7b9d5fb4170b303282b3c308620333fb4ec6004b6961bcf25d03526a5",
+  "crop": [
+   25,
+   85,
+   965,
+   725
+  ],
+  "size": [
+   940,
+   640
+  ],
+  "nominal_in_crop": [
+   185.67,
+   33.70399999999999,
+   886.675,
+   500.226
+  ],
+  "truth": "工程20 a 图；L 形轴、浅灰基线(中位灰度137)、竖排类别名；基线 y=583.5，纵轴 x=214–215"
+ },
+ "stage_b.png": {
+  "source_release": "20261126-182811-615918",
+  "source_request": "4276629c32cb4b26a52b2e63e901efe2-8f50de6d0b94",
+  "source_png": "D:\\project\\ACP\\dist\\工程关联\\20261126-182811-615918\\ScientificFigureExtractor\\_internal\\.tmp\\smart_calibration\\requests\\4276629c32cb4b26a52b2e63e901efe2-8f50de6d0b94\\4688a07323d64e1bb3b4705f1c3ce330\\image_3.png",
+  "source_sha256": "7980607b42aaef0b7eaf638849743a028593d6933f0afef2885ed1e511a723f1",
+  "crop": [
+   760,
+   160,
+   1560,
+   600
+  ],
+  "size": [
+   800,
+   440
+  ],
+  "nominal_in_crop": [
+   124.69500000000005,
+   38.03,
+   793.0899999999999,
+   368.08000000000004
+  ],
+  "truth": "11-26 工程 b；L 形轴，X 轴无刻度线(柱体贴基线)；基线 y=525.7，纵轴 x=899–900"
+ }
+}

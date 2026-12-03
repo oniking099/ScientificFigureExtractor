@@ -47,7 +47,28 @@ def extract_pdf_markers(pdf_page, transform: CropTransform,
         return []
     clip = transform.clip_pt or transform.bbox_pt
     scale = transform.scale
+    search = (clip[0]-2,clip[1]-2,clip[2]+2,clip[3]+2) if panel_px is None else (
+        clip[0]+panel_px[0]/scale-_SIZE_MAX, clip[1]+panel_px[1]/scale-_SIZE_MAX,
+        clip[0]+panel_px[2]/scale+_SIZE_MAX, clip[1]+panel_px[3]/scale+_SIZE_MAX)
     excluded_paths = set(excluded_paths)
+    # In outlined type a publisher can fill a complete word and stroke each
+    # contour separately. Even a geometrically perfect triangle (the hole in
+    # 'A') is text when its edges belong to the same printed word.
+    glyph_contours = []
+    printed_words = []
+    for d in drawings:
+        items = d.get("items") or []
+        rect = d.get("rect")
+        if ("f" not in d.get("type", "") or rect is None or len(items) <= 8
+                or rect.x1 < search[0] or rect.y1 < search[1]
+                or rect.x0 > search[2] or rect.y0 > search[3]
+                or _classify_vector_shape(d, rect.width, rect.height) != "unknown"):
+            continue
+        glyph_contours.append((rect, [i[1] for i in items if i[0] in ("l","c")]))
+        if any(i[0] == "c" for i in items):
+            printed_words.append(rect)
+    previous_paint = None
+    label_neighbors = []
     for path_id, d in enumerate(drawings):
         if path_id in excluded_paths:
             continue
@@ -58,12 +79,21 @@ def extract_pdf_markers(pdf_page, transform: CropTransform,
         rect = d.get("rect")
         if rect is None or rect.width <= 0 or rect.height <= 0:
             continue
+        if rect.x1 < search[0] or rect.y1 < search[1] or rect.x0 > search[2] or rect.y0 > search[3]:
+            continue
         w_pt, h_pt = rect.width, rect.height
         if w_pt > _SIZE_MAX or h_pt > _SIZE_MAX:
             continue
         shape = _classify_vector_shape(d, w_pt, h_pt)
         if shape == "unknown":
             continue
+        if dtype == "s" and all(i[0] in ("l","c") for i in items):
+            tolerance = .015*min(w_pt,h_pt)
+            if any(outer.x0-tolerance <= rect.x0 and outer.y0-tolerance <= rect.y0
+                   and outer.x1+tolerance >= rect.x1 and outer.y1+tolerance >= rect.y1
+                   and sum(any(abs(i[1]-v) < tolerance for v in vertices) for i in items)
+                       >= .7*len(items) for outer,vertices in glyph_contours):
+                continue
         if "s" not in dtype:
             # 纯填充（f 型）：V1 口径只认曲线●；▲■ 主形状须过严格尺寸带
             if has_curve and not has_rect:
@@ -90,7 +120,17 @@ def extract_pdf_markers(pdf_page, transform: CropTransform,
             if not (panel_px[0] - margin <= px <= panel_px[2] + margin
                     and panel_px[1] - margin <= py <= panel_px[3] + margin):
                 continue
-        color = _to_bgr(d.get("fill") or d.get("color"))
+        # A separate fill/stroke pair paints one symbol. Preserve genuinely
+        # coincident measurements drawn as two independent symbols.
+        prior = drawings[path_id-1] if path_id else {}
+        same_fill = (dtype == "s" and prior.get("type") == "f"
+                     and max(abs(a-b) for a,b in zip(prior["rect"],rect)) <= .01*min(w_pt,h_pt)
+                     and _classify_vector_shape(prior,w_pt,h_pt) == shape)
+        if same_fill and previous_paint == path_id-1:
+            continue
+        fill = prior.get("fill") if same_fill else d.get("fill")
+        filled = fill is not None and min(fill) < .95
+        color = _to_bgr(fill if filled else (d.get("color") or fill))
         w_px, h_px = w_pt * scale, h_pt * scale
         candidates.append(MarkerCandidate(
             bbox=BBox(px - w_px / 2, py - h_px / 2, px + w_px / 2, py + h_px / 2),
@@ -98,11 +138,22 @@ def extract_pdf_markers(pdf_page, transform: CropTransform,
             area=float(w_px * h_px),
             color_bgr=color,
             shape=shape,
-            filled=True,
+            filled=filled,
             score=0.9,
             reasons=("vector-pdf",),
         ))
-    return candidates
+        previous_paint = path_id
+        if any(0 <= word.x0 - rect.x1 <= w_pt and word.width >= 1.7*w_pt
+               and word.y0 <= cy_pt <= word.y1 and .55*h_pt <= word.height <= 1.8*h_pt
+               for word in printed_words):
+            label_neighbors.append(candidates[-1])
+    # A column of aligned symbols immediately followed by outlined words
+    # identifies a legend, including when it falls inside a broad manual ROI.
+    legend_ids = {id(m) for m in label_neighbors if any(
+        abs(m.center.x-other.center.x) < .35*m.bbox.width
+        and m.bbox.height < abs(m.center.y-other.center.y) < 6*m.bbox.height
+        for other in label_neighbors)}
+    return [m for m in candidates if id(m) not in legend_ids]
 
 
 def _classify_vector_shape(d, w_pt: float, h_pt: float) -> str:
@@ -117,15 +168,39 @@ def _classify_vector_shape(d, w_pt: float, h_pt: float) -> str:
     rects = [i for i in items if i[0] == "re"]
     quads = [i for i in items if i[0] == "qu"]
     aspect = w_pt / max(h_pt, 1e-6)
-    if rects or quads:
+    if len(items) == 1 and (rects or quads):
         return "square" if 0.6 <= aspect <= 1.7 else "unknown"
-    if curves and not lines:
+    if curves:
+        tol = .03*min(w_pt,h_pt)
+        if (not .6 <= aspect <= 1.7 or w_pt <= 0 or h_pt <= 0
+                or any(q[0] != "c" and (q[0] != "l" or abs(q[1]-q[2]) > tol) for q in items)):
+            return "unknown"
+        # The curve must trace one closed ellipse. Test the actual cubic
+        # midpoints as well as its vertices, so font loops do not pass simply
+        # because their bounding box is approximately square.
+        r = d["rect"]
+        cx, cy = (r.x0+r.x1)/2, (r.y0+r.y1)/2
+        for index, (_, a, b, c, end) in enumerate(curves):
+            if abs(end-curves[(index+1) % len(curves)][1]) > tol:
+                return "unknown"
+            mid = (a+b*3+c*3+end)/8
+            for p in (a, mid):
+                norm = ((p.x-cx)/(w_pt/2))**2 + ((p.y-cy)/(h_pt/2))**2
+                if not .85 <= norm <= 1.15:
+                    return "unknown"
         return "circle"
-    if len(lines) == 1 and not curves:
+    if len(lines) == 1 and len(items) == 1:
         return "dash"
-    if len(lines) == 3 and not curves:
-        return "triangle"
-    if len(lines) == 4:
+    if 2 <= len(lines) <= 4 and len(lines) == len(items):
+        tol = .04*min(w_pt,h_pt)
+        if (abs(lines[-1][-1]-lines[0][1]) > tol and
+                (d.get("closePath") or d.get("fill") is not None)):
+            lines.append(("l",lines[-1][-1],lines[0][1]))
+        if len(lines) not in (3,4):
+            return "unknown"
+        if any(abs(line[-1] - lines[(i+1) % len(lines)][1]) > .04*min(w_pt,h_pt)
+               for i,line in enumerate(lines)):
+            return "unknown"
         # A thin diagonal hatch strip can have a nearly square bounding box.
         # Its actual polygon area is small; the box alone is not a symbol.
         vertices = [line[1] for line in lines]
@@ -133,9 +208,9 @@ def _classify_vector_shape(d, w_pt: float, h_pt: float) -> str:
                        for a, b in zip(vertices, vertices[1:] + vertices[:1]))) / 2
         if area < .25 * w_pt * h_pt:
             return "unknown"
+        if len(lines) == 3:
+            return "triangle"
         return "square" if 0.6 <= aspect <= 1.7 else "unknown"
-    if curves and lines:
-        return "circle"
     return "unknown"
 
 

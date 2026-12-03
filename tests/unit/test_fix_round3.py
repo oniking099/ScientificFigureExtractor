@@ -169,12 +169,12 @@ def test_confirm_three_options_present():
     from app.gui import workbench_window as wb
 
     source = inspect.getsource(wb.WorkbenchWindow._points_confirmed)
-    for keyword in ("重新定标", "换图", "保存并导出"):
+    for keyword in ("开始新定标", "换图", "保存并导出"):
         assert keyword in source
     # 每个分支的跳转
     assert "_enter_panel_stage" in source or "load_panel" in source   # recal → 回定标
     assert "_back_to_document" in source                              # switch → 回原文
-    assert "_export_dialog" in source                                  # save → 导出
+    assert "_export_dialog()" in source                                # 保存并导出 → 审阅
 
 
 def test_export_bundled_to_single_dir(tmp_path):

@@ -27,7 +27,7 @@ def normalize_minus(text: str) -> str:
     return (text or "").translate(_MINUS)
 
 
-def parse_tick(text: str) -> Optional[tuple[str, float, str]]:
+def parse_tick(text: str, *, model_type: str | None = None) -> Optional[tuple[str, float, str]]:
     """返回 (kind, value, normalized)；解析失败返回 None（交由 category 处理）。
 
     kind ∈ numeric | full-date | year | month | quarter | ordinal
@@ -39,6 +39,8 @@ def parse_tick(text: str) -> Optional[tuple[str, float, str]]:
     if not cleaned:
         return None
 
+    if model_type in ("linear", "log10", "ln") and _RE_NUMBER.fullmatch(cleaned):
+        return "numeric", float(cleaned.rstrip("%").replace(",", "")), cleaned
     semantic = parse_time(cleaned)
     if semantic:
         return semantic.kind, semantic.sortable, semantic.normalized

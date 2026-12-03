@@ -81,13 +81,34 @@ def main(argv: list[str] | None = None) -> int:
         sys.executable, bool(getattr(sys, "frozen", False)),
         context.config.default_path, args.project or "(new)",
     )
+    if getattr(sys, "frozen", False):
+        import json
+        from pathlib import Path
+        manifest = Path(sys.executable).with_name("build-info.json")
+        if manifest.is_file():
+            get_logger("startup").info("安装版 build=%s", json.loads(manifest.read_text("utf-8"))["build_id"])
     if args.debug:
         from app.core.logger import setup_logging
 
         setup_logging(level="DEBUG", console=True)
 
     if args.check_env:
-        return run_check_env(context)
+        result = run_check_env(context)
+        if args.document:
+            # Release smoke check uses the distributed OCR engine on a real page.
+            from pathlib import Path
+            from app.io.document import Document
+            from app.ocr.ocr_engine import get_ocr_engine
+            document = Document(Path(args.document))
+            try:
+                ocr = get_ocr_engine(context.compute, context.config)
+                page = ocr.process_page(document.render_page(1, 120), 1)
+                get_logger("startup").info("OCR 自检 engine=%s items=%d", ocr.name, len(page.items))
+                if page.degraded or not page.items:
+                    result = 1
+            finally:
+                document.close()
+        return result
 
     from PySide6.QtWidgets import QApplication
 
@@ -123,4 +144,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Frozen spawn workers must dispatch before argparse, configuration, or Qt.
+    from multiprocessing import freeze_support
+    freeze_support()
     raise SystemExit(main())

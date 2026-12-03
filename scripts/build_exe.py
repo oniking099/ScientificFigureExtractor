@@ -20,6 +20,21 @@ NAME = "ScientificFigureExtractor"
 CONFIG_FILES = ("default.yaml", "metrics_vocab.txt")
 
 
+def write_personal_model_module(user_path: Path, directory: Path) -> Path:
+    """Freeze only the personal model connection requested for this build."""
+    import yaml
+    settings = yaml.safe_load(user_path.read_text(encoding="utf-8")) or {}
+    llm = settings.get("llm") or {}
+    fields = {key: llm[key] for key in ("provider", "model", "base_url", "api_key")
+              if isinstance(llm.get(key), str) and llm[key].strip()}
+    if not {"model", "base_url", "api_key"} <= fields.keys():
+        raise ValueError("个人版构建需要当前模型的地址、模型名和 Key。")
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "sfe_personal_model.py"
+    path.write_text(f"MODEL = {fields!r}\n", encoding="utf-8")
+    return path
+
+
 def build_environment() -> dict[str, str]:
     """Resolve Windows system DLLs before unrelated tools added to PATH.
 
@@ -46,10 +61,37 @@ def os_pathsep() -> str:
     return os.pathsep
 
 
+def update_build_date(today=None) -> bool:
+    """把 app/__init__.py 的 APP_BUILD_DATE 刷成打包当日。
+
+    版本常量随发版手刷的老习惯（2026-11-02 用户反馈 11-02 打包仍显示 11-01）
+    改为构建期自动同步：标题栏、build_id、卸载登记 DisplayVersion 全链路取自
+    该常量，打包树=源码树，verify_sources 校验不受影响。同日重打不重写文件。
+    """
+    import datetime
+    import re
+
+    day = (today or datetime.date.today()).isoformat()
+    init = ROOT / "app" / "__init__.py"
+    text = init.read_text(encoding="utf-8")
+    updated, count = re.subn(
+        r'APP_BUILD_DATE = "[^"]*"', f'APP_BUILD_DATE = "{day}"', text, count=1)
+    if count != 1:
+        raise SystemExit(f"[版本注入失败] {init} 中未找到 APP_BUILD_DATE 常量")
+    if updated != text:
+        init.write_text(updated, encoding="utf-8")
+        print(f">> APP_BUILD_DATE 已刷新为 {day}")
+        return True
+    return False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="PyInstaller onedir 打包")
+    update_build_date()
     parser.add_argument("--windowed", action="store_true",
                         help="对外分发版：无控制台窗口")
+    parser.add_argument("--personal", action="store_true",
+                        help="按本机模型配置构建个人版，默认启用文本及视觉模型")
     parser.add_argument("--distpath", type=Path, default=ROOT / "dist",
                         help="独立测试产物目录，不覆盖已有安装版")
     parser.add_argument("--workpath", type=Path, default=ROOT / "build" / "app",
@@ -59,6 +101,7 @@ def main() -> int:
     if ocr_spec is None or ocr_spec.origin is None:
         parser.error("当前构建环境缺少 paddleocr，无法生成可识别图表的 EXE")
     ocr_root = Path(ocr_spec.origin).parent
+    table_ocr_root = ROOT / "config" / "table_ocr"
     dist_root, work_root = args.distpath.resolve(), args.workpath.resolve()
     for output in (dist_root, work_root):
         if not output.is_relative_to(ROOT):
@@ -68,9 +111,14 @@ def main() -> int:
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean",
         "--name", NAME,
+        "--manifest", str(ROOT / "scripts" / "v4-windows.manifest"),
         "--onedir",                     # 第五十一节：默认 onedir
         "--windowed" if args.windowed else "--console",  # 分发版无日志窗（规格默认保留）
         "--paths", str(ROOT),
+        # Local CPU runtime, OCR dictionaries (in the ONNX weights) and models.
+        "--paths", str(table_ocr_root),
+        "--hidden-import", "rapidocr_onnxruntime",
+        "--hidden-import", "onnxruntime.capi.onnxruntime_pybind11_state",
         # Search the owning site-packages first: paddleocr/ also contains a
         # same-named paddleocr.py which must not shadow its package __init__.
         "--paths", str(ocr_root.parent),
@@ -107,9 +155,27 @@ def main() -> int:
         "--exclude-module", "IPython",
         "--exclude-module", "torch",        # Phase 5 未启用 torch（体积）
     ]
-    # Local credentials remain outside the executable and are never bundled.
+    if args.personal:
+        module = write_personal_model_module(ROOT / "config/user.yaml", work_root / "personal_model")
+        argv += ["--paths", str(module.parent), "--hidden-import", module.stem]
     for filename in CONFIG_FILES:
         argv += ["--add-data", f"{ROOT / 'config' / filename}{os_pathsep()}config"]
+    # makespec processes --collect-* before Analysis applies --paths. Enumerate
+    # our vendored package data and native files by absolute path at spec time.
+    rapid = table_ocr_root / "rapidocr_onnxruntime"
+    capi = table_ocr_root / "onnxruntime" / "capi"
+    argv += ["--add-data", f"{rapid / 'config.yaml'}{os_pathsep()}rapidocr_onnxruntime"]
+    for name in ("ch_PP-OCRv4_det_infer.onnx", "ch_PP-OCRv4_rec_infer.onnx",
+                 "ch_ppocr_mobile_v2.0_cls_infer.onnx"):
+        argv += ["--add-data", f"{rapid / 'models' / name}{os_pathsep()}rapidocr_onnxruntime/models"]
+    for name in ("onnxruntime.dll", "onnxruntime_providers_shared.dll",
+                 "onnxruntime_pybind11_state.pyd"):
+        argv += ["--add-binary", f"{capi / name}{os_pathsep()}onnxruntime/capi"]
+    for notice in (table_ocr_root / "NOTICE.txt", table_ocr_root / "Apache-2.0.txt",
+                   table_ocr_root / "onnxruntime" / "LICENSE",
+                   table_ocr_root / "onnxruntime" / "ThirdPartyNotices.txt",
+                   table_ocr_root / "onnxruntime" / "Privacy.md"):
+        argv += ["--add-data", f"{notice}{os_pathsep()}licenses/table-ocr"]
     # prompt_loader resolves these relative to the bundled module (__file__).
     argv += ["--add-data", f"{ROOT / 'docs' / 'prompts'}{os_pathsep()}docs/prompts"]
     argv.append(str(ROOT / "app" / "main.py"))

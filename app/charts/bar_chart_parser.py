@@ -14,7 +14,9 @@ import numpy as np
 
 from ..errorbars.errorbar_detector import ErrorbarDetector
 from ..models.schemas import Point
-from .bar_structure import _bar_saturation_gate, outlined_bar_rectangles, filled_bar_rectangles
+from .bar_structure import (
+    _bar_saturation_gate, bar_face_style, outlined_bar_rectangles, filled_bar_rectangles, textured_bar_rectangles,
+)
 from .base_parser import ParseContext, RawChartResult
 
 
@@ -31,6 +33,7 @@ class BarBlock:
     stack_index: int = 0       # 同组内自下而上的段序（stacked）
     score: float = 0.5
     reason: str = ""
+    pattern: str = "plain"
 
 
 @dataclass
@@ -42,7 +45,7 @@ class BarChartParser:
     def __init__(self) -> None:
         self._errorbar = ErrorbarDetector()
 
-    def parse(self, ctx: ParseContext) -> RawChartResult:
+    def parse(self, ctx: ParseContext, *, measured_bodies=()) -> RawChartResult:
         result = BarParseResult(figure_id=ctx.figure_id, panel_id=ctx.panel_id, chart_type="bar")
         plot = ctx.axis_detection.plot_bbox
         if plot is None:
@@ -199,6 +202,11 @@ class BarChartParser:
             return smaller > 0 and intersection >= .5*smaller
         outlines += [(box,color) for box,color in filled if not any(
             same_body(box, other) for other,_ in outlines)]
+        textured = textured_bar_rectangles(image, plot, outlines)
+        patterns = {box: pattern for box,color,pattern in textured}
+        outlines = [(box,color) for box,color in outlines
+                    if not any(same_body(box, measured) for measured in patterns)]
+        outlines.extend((box,color) for box,color,pattern in textured)
         if outlines:
             # A dark connected component can span several touching outlined
             # bodies. Replace that component with the measured individual bodies.
@@ -207,7 +215,46 @@ class BarChartParser:
             bars = [b for b in bars if not overlaps_outline(b)]
             bars.extend(BarBlock(bbox=box, color_bgr=color, center_x=(box[0]+box[2])/2,
                                  top_y=box[1], bottom_y=box[3], score=.85,
-                                 reason="闭合柱轮廓") for box, color in outlines)
+                                 reason="纹理柱边界" if box in patterns else "闭合柱轮廓",
+                                 pattern=patterns.get(box,"plain")) for box, color in outlines)
+
+        if measured_bodies:
+            # The baseline detector measures upright, grouped bodies. Keep existing
+            # texture identity only when both horizontal boundaries identify the
+            # same body; a large component spanning two bars has no single owner.
+            measured = []
+            for box, color in measured_bodies:
+                width = box[2] - box[0]
+                matching = [b for b in bars if b.pattern != "plain" and
+                            max(abs(box[i] - b.bbox[i]) for i in (0, 2)) < .2 * width]
+                margin = max(1, round(.18*width))
+                face = image[int(np.ceil(box[1]))+margin:int(box[3])-margin,
+                             int(np.ceil(box[0]))+margin:int(box[2])-margin]
+                pattern, color = bar_face_style(face, color)
+                if pattern == "cross" and box[3]-box[1] < 2*width:
+                    # Cropping away a full hatch repeat on a short bar can
+                    # make stipple and intersecting lines look identical.
+                    margin = max(2, round(.08*width))
+                    wider_face = image[int(np.ceil(box[1]))+margin:int(box[3])-margin,
+                                       int(np.ceil(box[0]))+margin:int(box[2])-margin]
+                    wider_pattern, _ = bar_face_style(wider_face, color)
+                    if wider_pattern == "dotted":
+                        pattern = wider_pattern
+                if min(face.shape[:2]) < 3 and len(matching) == 1:
+                    pattern = matching[0].pattern
+                measured.append(BarBlock(box, color, (box[0] + box[2]) / 2,
+                                         box[1], box[3], reason="raster_baseline_body",
+                                         pattern=pattern))
+            # Keep independent old detections outside the new bodies. A contour
+            # enclosing a narrow strip against the Y spine can be its printed
+            # tick marks, as distinct from a free-standing outlined bar.
+            width = float(np.median([m.bbox[2]-m.bbox[0] for m in measured]))
+            axis_x = ctx.axis_detection.y_axis_x
+            def spine_fragment(b):
+                return (axis_x is not None and abs(b.bbox[0]-axis_x) < .2*width
+                        and b.bbox[2]-b.bbox[0] < .5*width and b.pattern == "plain")
+            bars = measured + [b for b in bars if not spine_fragment(b) and
+                               not any(same_body(b.bbox, m.bbox) for m in measured)]
 
         # x 分组：按柱边缘间距聚类——组内柱边缘相接（grouped），
         # 组间有明显空隙；不依赖 x 刻度是否被 OCR 全部读到
@@ -236,8 +283,10 @@ class BarChartParser:
                 result.bars.append(BarBlock(
                     bbox=bar.bbox, color_bgr=bar.color_bgr, center_x=bar.center_x,
                     top_y=bar.top_y, bottom_y=bar.bottom_y,
-                    group_x=group_center, stack_index=stack_index,
-                    score=bar.score, reason=bar.reason,
+                    group_x=(min(category_ticks, key=lambda t: abs(t.pixel-bar.center_x)).pixel
+                             if category_ticks and bar.reason == "raster_baseline_body" else group_center),
+                    stack_index=stack_index,
+                    score=bar.score, reason=bar.reason, pattern=bar.pattern,
                 ))
         result.notes.append(f"检测到 {len(result.bars)} 根柱、{len(groups)} 个 x 组")
         return result
@@ -278,6 +327,8 @@ def bar_values(ctx: ParseContext, bars: list[BarBlock]) -> list[dict]:
             "height_value": float(top_value - bottom_value),
             "color_bgr": list(bar.color_bgr),
             "stack_index": bar.stack_index,
+            "pattern": bar.pattern,
+            "reason": bar.reason,
             "bbox": list(bar.bbox),
         })
     return out

@@ -16,6 +16,7 @@ import pymupdf as fitz  # PyMuPDF（新命名空间；fitz 旧名已弃用）
 
 from ..core.exceptions import InputError
 from ..core.logger import get_logger
+from ..core.task_feedback import progress_checkpoint
 from ..models.schemas import BBox
 
 logger = get_logger("io.pdf_loader")
@@ -69,6 +70,7 @@ class PDFLoader:
             if doc.page_count == 0:
                 raise InputError(f"PDF 没有任何页面: {path}")
             for index, page in enumerate(doc):
+                progress_checkpoint()
                 pages.append(self._load_page(page, index + 1))
         logger.info("PDF 加载完成: %s，共 %d 页", path.name, len(pages))
         return pages

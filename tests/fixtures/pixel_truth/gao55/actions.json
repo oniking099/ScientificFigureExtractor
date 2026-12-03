@@ -1,0 +1,1283 @@
+{
+  "provenance": {
+    "before_event": 143,
+    "new_group_event": 144,
+    "calibration_event": 155,
+    "point_header_events": [
+      168,
+      169
+    ],
+    "source_project_sha256": "7725967c884bd624826cc4674d99f75ef7ce7a87ece9fdaa143c662d089e7211",
+    "source_document": "2026-55 Gao F et al.2017-10.1016_j.envpol.2017.06.044.pdf",
+    "x_spelling": "A uses its recorded manual table spelling E-O3 for the two revised category labels.",
+    "protocol": "Each fresh collection starts from its own copy of the same historical category-Y parent. Only tick clicks, crop rectangles and recorded display headings are replayed."
+  },
+  "target": {
+    "analysis_dpi": 300.0,
+    "auto_confidence": 0.0,
+    "auto_evidence": [
+      "[V4判型/manual] kind=chart chart_type=unknown conf=1.00 reason=人工选择"
+    ],
+    "bbox_pt": [
+      92.81249999999994,
+      419.6249999999997,
+      461.2499999999997,
+      709.3124999999995
+    ],
+    "caption": "Fig. 2. Photosynthetic and gas exchange parameters in leaves sampled from two ages: younger (YL) and older leaves (OL) in September. A. Light-saturated photosynthetic rate (Asat), B. Stomatal conductance (gs), C. Intercellular CO2 concentration (Ci), D. Water Use Efﬁciency (WUE). See caption of Fig. 1 for further details.",
+    "chart_type": "unknown",
+    "confirmed_excluded_series_ids": [],
+    "continue_table_from": "",
+    "created_at": 1793937986.520026,
+    "figure_no": "Fig. 2",
+    "figure_schema": {
+      "a1_semantic": "",
+      "error_notation": {},
+      "experiment_factors": [
+        {
+          "levels": [
+            "B",
+            "D a"
+          ],
+          "name": "group",
+          "panel_map": {
+            "b": "B",
+            "d": "D a"
+          },
+          "value_source": "panel_title"
+        }
+      ],
+      "figure_no": "Fig. 2",
+      "metrics": [
+        {
+          "axis": "Y(left)",
+          "axis_group_id": "axg-b311548b",
+          "name": "Asat",
+          "panel_id": "pan-e5befaac",
+          "unit": ""
+        }
+      ],
+      "replication": "",
+      "sources": {
+        "experiment_factors": "rule",
+        "figure_no": "caption",
+        "metrics": "rule"
+      },
+      "stats_rows": [],
+      "x_var": {}
+    },
+    "kind": "chart",
+    "merged_into": "",
+    "no_split": false,
+    "non_metric_series": [],
+    "page_no": 5,
+    "panels": [
+      {
+        "axis_groups": [
+          {
+            "confidence": 0.85,
+            "fit_error": {
+              "monotonic": true,
+              "normalized_rmse": 0.005259132910571633,
+              "r2": 0.9997629273231052,
+              "rmse": 0.02629566455285817
+            },
+            "group_id": "axg-b68bca81",
+            "label": "",
+            "manual_tick_fields": {
+              "tick-455a9b98": [
+                "pixel"
+              ],
+              "tick-72d9fd85": [
+                "pixel"
+              ],
+              "tick-8a4f2067": [
+                "pixel"
+              ],
+              "tick-c192fc63": [
+                "pixel"
+              ],
+              "tick-c9e4b9d1": [
+                "pixel"
+              ],
+              "tick-ead57dec": [
+                "pixel"
+              ]
+            },
+            "model_params": {
+              "a": 0.010344142926172408,
+              "b": -3.011269136782777,
+              "broken": false,
+              "segments": []
+            },
+            "model_type": "category",
+            "pixel_to_value_cache": {},
+            "review_state": "CONFIRMED",
+            "role": "x",
+            "side": "bottom",
+            "tick_color": null,
+            "ticks": [
+              {
+                "confidence": 0.7971702575683595,
+                "image_position": [
+                  292.49906890130353,
+                  1150.5102420856613
+                ],
+                "kind": "category",
+                "pixel": 292.49906890130353,
+                "source": "manual",
+                "text": "CF",
+                "tick_id": "tick-455a9b98",
+                "value": 0.0
+              },
+              {
+                "confidence": 0.7971806526184082,
+                "image_position": [
+                  384.7495344506519,
+                  1148.2607076350089
+                ],
+                "kind": "category",
+                "pixel": 384.7495344506519,
+                "source": "manual",
+                "text": "NF",
+                "tick_id": "tick-72d9fd85",
+                "value": 1.0
+              },
+              {
+                "confidence": 0.7767605304718018,
+                "image_position": [
+                  483.25046554934823,
+                  1146.0111731843572
+                ],
+                "kind": "category",
+                "pixel": 483.25046554934823,
+                "source": "manual",
+                "text": "E-O,",
+                "tick_id": "tick-ead57dec",
+                "value": 2.0
+              },
+              {
+                "confidence": 0.7981257438659668,
+                "image_position": [
+                  584.4990689013035,
+                  1150.5102420856608
+                ],
+                "kind": "category",
+                "pixel": 584.4990689013035,
+                "source": "manual",
+                "text": "CF",
+                "tick_id": "tick-c9e4b9d1",
+                "value": 3.0
+              },
+              {
+                "confidence": 0.7961602210998535,
+                "image_position": [
+                  680.2486033519552,
+                  1152.7597765363132
+                ],
+                "kind": "category",
+                "pixel": 680.2486033519552,
+                "source": "manual",
+                "text": "NF",
+                "tick_id": "tick-c192fc63",
+                "value": 4.0
+              },
+              {
+                "confidence": 0.7481653213500977,
+                "image_position": [
+                  771.5009310986966,
+                  1146.0111731843572
+                ],
+                "kind": "category",
+                "pixel": 771.5009310986966,
+                "source": "manual",
+                "text": "E-O,",
+                "tick_id": "tick-8a4f2067",
+                "value": 5.0
+              }
+            ],
+            "unit": ""
+          },
+          {
+            "confidence": 0.85,
+            "fit_error": {
+              "monotonic": true,
+              "normalized_rmse": 0.002581297874593831,
+              "r2": 0.9999520256892348,
+              "rmse": 0.007743893623781493
+            },
+            "group_id": "axg-b311548b",
+            "label": "Asat",
+            "manual_model_type": "category",
+            "manual_tick_fields": {
+              "tick-36ebde32": [
+                "pixel"
+              ],
+              "tick-bb2ebf58": [
+                "pixel"
+              ],
+              "tick-c5508daa": [
+                "value",
+                "pixel"
+              ],
+              "tick-d353896d": [
+                "pixel"
+              ]
+            },
+            "model_params": {
+              "a": 0.007248048190643638,
+              "b": -0.8041827630757078,
+              "broken": false,
+              "segments": []
+            },
+            "model_type": "category",
+            "pixel_to_value_cache": {},
+            "review_state": "CONFIRMED",
+            "role": "y",
+            "side": "left",
+            "tick_color": null,
+            "ticks": [
+              {
+                "confidence": 0.9976978302001953,
+                "image_position": [
+                  232.2521891418564,
+                  111.0
+                ],
+                "kind": "category",
+                "pixel": 111.0,
+                "source": "manual",
+                "text": "20",
+                "tick_id": "tick-bb2ebf58",
+                "value": 0.0
+              },
+              {
+                "confidence": 0.8849104046821594,
+                "image_position": [
+                  236.48336252189145,
+                  248.00000000000003
+                ],
+                "kind": "category",
+                "pixel": 248.00000000000003,
+                "source": "manual",
+                "text": "16",
+                "tick_id": "tick-d353896d",
+                "value": 1.0
+              },
+              {
+                "confidence": 0.9962933659553528,
+                "image_position": [
+                  217.44308231173383,
+                  388.6155866900176
+                ],
+                "kind": "category",
+                "pixel": 388.6155866900176,
+                "source": "manual",
+                "text": "12",
+                "tick_id": "tick-c5508daa",
+                "value": 2.0
+              },
+              {
+                "confidence": 0.9951510429382324,
+                "image_position": [
+                  234.36777583187393,
+                  524.0000000000001
+                ],
+                "kind": "category",
+                "pixel": 524.0000000000001,
+                "source": "manual",
+                "text": "8",
+                "tick_id": "tick-36ebde32",
+                "value": 3.0
+              }
+            ],
+            "unit": ""
+          }
+        ],
+        "bbox_analysis": [
+          0.0,
+          0.0,
+          822.0,
+          598.0
+        ],
+        "calibration_mode": "auto",
+        "isolation_bbox": [
+          241.0,
+          42.0,
+          819.0,
+          596.0
+        ],
+        "label": "a",
+        "panel_id": "pan-e5befaac",
+        "plot_bbox_analysis": [
+          241.0,
+          42.0,
+          819.0,
+          596.0
+        ],
+        "point_mode": "auto",
+        "point_table": {
+          "headers": {
+            "series": "species",
+            "x_value": "treatment"
+          },
+          "manual_headers": [
+            "series",
+            "x_value"
+          ],
+          "row_order": [
+            "pt-825941a1",
+            "pt-573fb94a",
+            "pt-71619d52",
+            "pt-bf268d02",
+            "pt-aceeee1f",
+            "pt-acee4d19",
+            "pt-af95579a",
+            "pt-efc19d57",
+            "pt-cccf8bba",
+            "pt-d179e2ab",
+            "pt-346eb02c",
+            "pt-e1075926"
+          ],
+          "row_sort": "manual"
+        },
+        "points_need_reextract": true,
+        "series": [
+          {
+            "axis_group_id": "axg-b311548b",
+            "color_bgr": null,
+            "marker_shape": "",
+            "name": "a",
+            "points": [
+              {
+                "confidence": 0.845955511705275,
+                "correction_reason": "表格自定义列编辑",
+                "error": 0.15500533441138442,
+                "error_lower": null,
+                "error_pixel_lower": 162.25975308641978,
+                "error_pixel_upper": null,
+                "error_upper": null,
+                "extra": {
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "lower",
+                    "source": "manual",
+                    "x": 295.8854320987655
+                  },
+                  "errorbar_source": "manual",
+                  "manual_error_endpoint": {
+                    "x": 295.8854320987655,
+                    "y": 162.25975308641978
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series"
+                  ],
+                  "marker_color": [
+                    2,
+                    2,
+                    2
+                  ],
+                  "marker_shape": "circle",
+                  "measurement_reviewed": true,
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "table_values": {
+                    "series": "WW"
+                  },
+                  "uncalibrated_values": {
+                    "error": null,
+                    "error_lower": null,
+                    "error_upper": null,
+                    "x_value": null,
+                    "y_value": null
+                  }
+                },
+                "original_y_value": null,
+                "pixel_x": 290.64145658263305,
+                "pixel_y": 140.87394957983193,
+                "point_id": "pt-825941a1",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "auto",
+                "x_value": -0.0048323696210883504,
+                "y_value": 0.2168784122852162
+              },
+              {
+                "confidence": 0.73845386363407,
+                "correction_reason": "表格自定义列编辑",
+                "error": 0.29926090524105087,
+                "error_lower": null,
+                "error_pixel_lower": null,
+                "error_pixel_upper": 147.94271604938274,
+                "error_upper": null,
+                "extra": {
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "upper",
+                    "source": "manual",
+                    "x": 391.3323456790124
+                  },
+                  "errorbar_source": "manual",
+                  "manual_error_endpoint": {
+                    "x": 391.3323456790124,
+                    "y": 147.94271604938274
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series"
+                  ],
+                  "marker_color": [
+                    5,
+                    5,
+                    5
+                  ],
+                  "marker_shape": "circle",
+                  "measurement_reviewed": true,
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "table_values": {
+                    "series": "WW"
+                  },
+                  "uncalibrated_values": {
+                    "error": null,
+                    "error_lower": null,
+                    "error_upper": null,
+                    "x_value": null,
+                    "y_value": null
+                  }
+                },
+                "original_y_value": null,
+                "pixel_x": 386.99164345403904,
+                "pixel_y": 189.23119777158774,
+                "point_id": "pt-573fb94a",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "auto",
+                "x_value": 0.991827734340156,
+                "y_value": 0.5673740775459771
+              },
+              {
+                "confidence": 0.7475633514132417,
+                "correction_reason": "表格自定义列编辑",
+                "error": 0.22629252170677727,
+                "error_lower": null,
+                "error_pixel_lower": null,
+                "error_pixel_upper": 213.69503429355282,
+                "error_upper": null,
+                "extra": {
+                  "category_binding": {
+                    "axis_id": "axg-b68bca81",
+                    "text": "E-O3",
+                    "tick_id": null
+                  },
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "upper",
+                    "source": "manual",
+                    "x": 486.24899862825794
+                  },
+                  "errorbar_source": "manual",
+                  "input_text": {
+                    "x_value": "E-O3"
+                  },
+                  "manual_error_endpoint": {
+                    "x": 486.24899862825794,
+                    "y": 213.69503429355282
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series",
+                    "x_value"
+                  ],
+                  "marker_color": [
+                    1,
+                    1,
+                    1
+                  ],
+                  "marker_shape": "circle",
+                  "measurement_reviewed": true,
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "original_x_value": 1.9896327657038584,
+                  "table_values": {
+                    "series": "WW"
+                  },
+                  "uncalibrated_values": {
+                    "error": null,
+                    "error_lower": null,
+                    "error_upper": null,
+                    "x_value": null,
+                    "y_value": null
+                  }
+                },
+                "original_y_value": null,
+                "pixel_x": 483.4525139664804,
+                "pixel_y": 244.91620111731842,
+                "point_id": "pt-71619d52",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "auto",
+                "x_value": null,
+                "y_value": 0.9709816652919853
+              },
+              {
+                "confidence": 0.7499747518767839,
+                "correction_reason": "表格自定义列编辑",
+                "error": 0.14690021937321385,
+                "error_lower": null,
+                "error_pixel_lower": null,
+                "error_pixel_upper": 300.65777777777777,
+                "error_upper": null,
+                "extra": {
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "upper",
+                    "source": "manual",
+                    "x": 587.5287791495199
+                  },
+                  "errorbar_source": "manual",
+                  "manual_error_endpoint": {
+                    "x": 587.5287791495199,
+                    "y": 300.65777777777777
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series"
+                  ],
+                  "marker_color": [
+                    5,
+                    5,
+                    5
+                  ],
+                  "marker_shape": "circle",
+                  "measurement_reviewed": true,
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "table_values": {
+                    "series": "WW"
+                  },
+                  "uncalibrated_values": {
+                    "error": null,
+                    "error_lower": null,
+                    "error_upper": null,
+                    "x_value": null,
+                    "y_value": null
+                  }
+                },
+                "original_y_value": null,
+                "pixel_x": 580.208,
+                "pixel_y": 320.92533333333336,
+                "point_id": "pt-bf268d02",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "auto",
+                "x_value": 2.9904853421258637,
+                "y_value": 1.5218995185226651
+              },
+              {
+                "confidence": 0.7455806388308406,
+                "correction_reason": "表格自定义列编辑",
+                "error": 0.2714317798883976,
+                "error_lower": null,
+                "error_pixel_lower": null,
+                "error_pixel_upper": 476.17404663923185,
+                "error_upper": null,
+                "extra": {
+                  "category_binding": {
+                    "axis_id": "axg-b68bca81",
+                    "text": "E-O3",
+                    "tick_id": null
+                  },
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "upper",
+                    "source": "manual",
+                    "x": 778.4226063100137
+                  },
+                  "errorbar_source": "manual",
+                  "input_text": {
+                    "x_value": "E-O3"
+                  },
+                  "manual_error_endpoint": {
+                    "x": 778.4226063100137,
+                    "y": 476.17404663923185
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series",
+                    "x_value"
+                  ],
+                  "marker_color": [
+                    5,
+                    5,
+                    5
+                  ],
+                  "marker_shape": "circle",
+                  "measurement_reviewed": true,
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "original_x_value": 4.98721491926729,
+                  "table_values": {
+                    "series": "WW"
+                  },
+                  "uncalibrated_values": {
+                    "error": null,
+                    "error_lower": null,
+                    "error_upper": null,
+                    "x_value": null,
+                    "y_value": null
+                  }
+                },
+                "original_y_value": null,
+                "pixel_x": 773.2379679144385,
+                "pixel_y": 513.6229946524064,
+                "point_id": "pt-aceeee1f",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "auto",
+                "x_value": null,
+                "y_value": 2.9185814539876334
+              }
+            ],
+            "review_state": "CONFIRMED",
+            "series_id": "ser-259ae293"
+          },
+          {
+            "axis_group_id": "axg-b311548b",
+            "color_bgr": null,
+            "marker_shape": "",
+            "name": "Unknown Series",
+            "points": [],
+            "review_state": "CONFIRMED",
+            "series_id": "ser-a213acf7"
+          },
+          {
+            "axis_group_id": "axg-b311548b",
+            "color_bgr": null,
+            "marker_shape": "",
+            "name": "",
+            "points": [
+              {
+                "confidence": 1.0,
+                "correction_reason": "图上人工添加",
+                "error": 0.5409105510769979,
+                "error_lower": null,
+                "error_pixel_lower": 280.112238016529,
+                "error_pixel_upper": null,
+                "error_upper": null,
+                "extra": {
+                  "click_order": 1,
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "lower",
+                    "source": "manual",
+                    "x": 290.3353123966943
+                  },
+                  "errorbar_source": "manual",
+                  "logged": true,
+                  "manual_added": true,
+                  "manual_error_endpoint": {
+                    "x": 290.3353123966943,
+                    "y": 280.112238016529
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series"
+                  ],
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "table_values": {
+                    "series": "RW"
+                  }
+                },
+                "original_y_value": 0.6877258605868949,
+                "pixel_x": 291.3576198347108,
+                "pixel_y": 205.48379504132237,
+                "point_id": "pt-acee4d19",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "manual",
+                "x_value": 0.002575725416876562,
+                "y_value": 0.685173685780137
+              },
+              {
+                "confidence": 1.0,
+                "correction_reason": "图上人工添加",
+                "error": 0.540910551076998,
+                "error_lower": null,
+                "error_pixel_lower": 345.53991404958686,
+                "error_pixel_upper": null,
+                "error_upper": null,
+                "extra": {
+                  "click_order": 2,
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "lower",
+                    "source": "manual",
+                    "x": 393.58836363636374
+                  },
+                  "errorbar_source": "manual",
+                  "logged": true,
+                  "manual_added": true,
+                  "manual_error_endpoint": {
+                    "x": 393.58836363636374,
+                    "y": 345.53991404958686
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series"
+                  ],
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "table_values": {
+                    "series": "RW"
+                  }
+                },
+                "original_y_value": 1.1626980379191396,
+                "pixel_x": 386.432211570248,
+                "pixel_y": 270.91147107438024,
+                "point_id": "pt-af95579a",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "manual",
+                "x_value": 0.9860408909767635,
+                "y_value": 1.1593966346695601
+              },
+              {
+                "confidence": 1.0,
+                "correction_reason": "图上人工添加",
+                "error": 0.06668760218757486,
+                "error_lower": null,
+                "error_pixel_lower": 301.5806942148761,
+                "error_pixel_upper": null,
+                "error_upper": null,
+                "extra": {
+                  "category_binding": {
+                    "axis_id": "axg-b68bca81",
+                    "text": "E-O3",
+                    "tick_id": null
+                  },
+                  "click_order": 3,
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "lower",
+                    "source": "manual",
+                    "x": 495.8191074380166
+                  },
+                  "errorbar_source": "manual",
+                  "input_text": {
+                    "x_value": "E-O3"
+                  },
+                  "logged": true,
+                  "manual_added": true,
+                  "manual_error_endpoint": {
+                    "x": 495.8191074380166,
+                    "y": 301.5806942148761
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series",
+                    "x_value"
+                  ],
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "original_x_value": 2.011805633549979,
+                  "table_values": {
+                    "series": "RW"
+                  }
+                },
+                "original_y_value": 1.3185482836062818,
+                "pixel_x": 485.59603305785134,
+                "pixel_y": 292.37992727272734,
+                "point_id": "pt-efc19d57",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "manual",
+                "x_value": null,
+                "y_value": 1.315001039773902
+              },
+              {
+                "confidence": 1.0,
+                "correction_reason": "图上人工添加",
+                "error": 0.25934067517390336,
+                "error_lower": null,
+                "error_pixel_lower": 379.2760595041323,
+                "error_pixel_upper": null,
+                "error_upper": null,
+                "extra": {
+                  "click_order": 4,
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "lower",
+                    "source": "manual",
+                    "x": 573.5144727272728
+                  },
+                  "errorbar_source": "manual",
+                  "logged": true,
+                  "manual_added": true,
+                  "manual_error_endpoint": {
+                    "x": 573.5144727272728,
+                    "y": 379.2760595041323
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series"
+                  ],
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "table_values": {
+                    "series": "RW"
+                  }
+                },
+                "original_y_value": 1.6896202971470982,
+                "pixel_x": 580.6706247933886,
+                "pixel_y": 343.4952991735538,
+                "point_id": "pt-cccf8bba",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "manual",
+                "x_value": 2.9952707991098664,
+                "y_value": 1.6854877185937638
+              },
+              {
+                "confidence": 1.0,
+                "correction_reason": "图上人工添加",
+                "error": 0.08891680291676662,
+                "error_lower": null,
+                "error_pixel_lower": 399.7222082644629,
+                "error_pixel_upper": null,
+                "error_upper": null,
+                "extra": {
+                  "click_order": 5,
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "lower",
+                    "source": "manual",
+                    "x": 681.8790611570249
+                  },
+                  "errorbar_source": "manual",
+                  "logged": true,
+                  "manual_added": true,
+                  "manual_error_endpoint": {
+                    "x": 681.8790611570249,
+                    "y": 399.7222082644629
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series"
+                  ],
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "table_values": {
+                    "series": "RW"
+                  }
+                },
+                "original_y_value": 2.0087422287921997,
+                "pixel_x": 676.7675239669422,
+                "pixel_y": 387.4545190082645,
+                "point_id": "pt-d179e2ab",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "manual",
+                "x_value": 3.989310858923085,
+                "y_value": 2.004106262378845
+              },
+              {
+                "confidence": 1.0,
+                "correction_reason": "图上人工添加",
+                "error": 0.32602827736147866,
+                "error_lower": null,
+                "error_pixel_lower": 436.52527603305793,
+                "error_pixel_upper": null,
+                "error_upper": null,
+                "extra": {
+                  "category_binding": {
+                    "axis_id": "axg-b68bca81",
+                    "text": "E-O3",
+                    "tick_id": null
+                  },
+                  "click_order": 6,
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "lower",
+                    "source": "manual",
+                    "x": 774.909038016529
+                  },
+                  "errorbar_source": "manual",
+                  "input_text": {
+                    "x_value": "E-O3"
+                  },
+                  "logged": true,
+                  "manual_added": true,
+                  "manual_error_endpoint": {
+                    "x": 774.909038016529,
+                    "y": 436.52527603305793
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series",
+                    "x_value"
+                  ],
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "original_x_value": 5.036225390002965,
+                  "table_values": {
+                    "series": "RW"
+                  }
+                },
+                "original_y_value": 2.0384279898754647,
+                "pixel_x": 777.9759603305787,
+                "pixel_y": 391.54374876033063,
+                "point_id": "pt-346eb02c",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "manual",
+                "x_value": null,
+                "y_value": 2.0337451966844338
+              },
+              {
+                "confidence": 1.0,
+                "correction_reason": "图上人工添加",
+                "error": 0.10022354711397252,
+                "error_lower": null,
+                "error_pixel_lower": null,
+                "error_pixel_upper": 345.8671661071814,
+                "error_upper": null,
+                "extra": {
+                  "click_order": 7,
+                  "error_endpoint_evidence": {
+                    "confidence": 1.0,
+                    "evidence": "人工选端",
+                    "side": "upper",
+                    "source": "manual",
+                    "x": 681.9530209556756
+                  },
+                  "errorbar_source": "manual",
+                  "manual_added": true,
+                  "manual_error_endpoint": {
+                    "x": 681.9530209556756,
+                    "y": 345.8671661071814
+                  },
+                  "manual_fields": [
+                    "error",
+                    "series"
+                  ],
+                  "original_error": {
+                    "error": null,
+                    "lower": null,
+                    "pixel_lower": null,
+                    "pixel_upper": null,
+                    "upper": null
+                  },
+                  "table_values": {
+                    "series": "WW"
+                  }
+                },
+                "original_y_value": 1.8029026715444632,
+                "pixel_x": 679.0918918918918,
+                "pixel_y": 359.69482625482624,
+                "point_id": "pt-e1075926",
+                "review_state": "MANUAL_CORRECTED",
+                "source": "manual",
+                "x_value": 4.0133544529517735,
+                "y_value": 1.8029026715444632
+              }
+            ],
+            "review_state": "CONFIRMED",
+            "series_id": "ser-038685cc"
+          }
+        ],
+        "significance_marks": [],
+        "title": "",
+        "warnings": [
+          {
+            "code": "EXTERNAL_X_LABEL_ROW",
+            "level": "INFO",
+            "message": "本图的 X 刻度文字取自下方刻度行，独立保存。"
+          },
+          {
+            "axis_group_id": "axg-b311548b",
+            "code": "AXIS_TITLE_UNCERTAIN",
+            "evidence": {
+              "bbox": [
+                126,
+                135,
+                189,
+                460
+              ],
+              "name": "Asat",
+              "readings": [
+                "Asat (mol.m -2 -1 .S",
+                "Asat (mol.m -2 -1",
+                "Asat (mol.m -2 -1 .s",
+                "Asat (mol.m -2 -1 .S"
+              ],
+              "uncertain_unit": true,
+              "unit": ""
+            },
+            "level": "WARNING",
+            "message": "Asat 轴的单位待核对。当前框内印刷标题区域（左、上、右、下）为 (126, 135, 189, 460)；原识别记录为「Asat (mol.m -2 -1 .S」。请在定标页对照原图确认单位前缀和上下标。"
+          },
+          {
+            "code": "POINT_SLOT_MULTIPLE",
+            "count": 9,
+            "level": "INFO",
+            "message": "9 处X参考区间包含同系列多个点；X位置相近不代表重复，已保留全部对象，需按图中实际对象核对"
+          },
+          {
+            "code": "POINT_MISSING_EDGE",
+            "level": "INFO",
+            "message": "系列 Unknown Series 端部刻度位无点（前 1 / 后 1）——可能是数据未采样，也可能是端点漏取，建议人工核对"
+          }
+        ]
+      }
+    ],
+    "selected_panel_ids": [
+      "pan-e5befaac"
+    ],
+    "selection_method": "MANUAL",
+    "semantic_report": null,
+    "source_dpi": 120.0,
+    "table_cells": [],
+    "table_header_rows": 1,
+    "target_id": "tgt-3e94f91c",
+    "transform": {
+      "bbox_pt": [
+        92.81249999999994,
+        419.6249999999997,
+        461.2499999999997,
+        709.3124999999995
+      ],
+      "clip_pt": [
+        92.81249999999994,
+        419.6249999999997,
+        461.2499999999997,
+        709.3124999999995
+      ],
+      "dpi": 300.0,
+      "page_no": 5,
+      "sub_origin": [
+        0.0,
+        0.0
+      ],
+      "sub_scale": 1.0
+    }
+  },
+  "groups": {
+    "A": {
+      "bounds": [
+        241.0,
+        42.0,
+        819.0,
+        596.0
+      ],
+      "x": [
+        {
+          "position": [
+            292.49906890130353,
+            1150.5102420856613
+          ],
+          "text": "CF"
+        },
+        {
+          "position": [
+            384.7495344506519,
+            1148.2607076350089
+          ],
+          "text": "NF"
+        },
+        {
+          "position": [
+            483.25046554934823,
+            1146.0111731843572
+          ],
+          "text": "E-O3"
+        },
+        {
+          "position": [
+            584.4990689013035,
+            1150.5102420856608
+          ],
+          "text": "CF"
+        },
+        {
+          "position": [
+            680.2486033519552,
+            1152.7597765363132
+          ],
+          "text": "NF"
+        },
+        {
+          "position": [
+            771.5009310986966,
+            1146.0111731843572
+          ],
+          "text": "E-O3"
+        }
+      ],
+      "y": [
+        {
+          "position": [
+            232.2521891418564,
+            111.0
+          ],
+          "text": "20"
+        },
+        {
+          "position": [
+            236.48336252189145,
+            248.00000000000003
+          ],
+          "text": "16"
+        },
+        {
+          "position": [
+            217.44308231173383,
+            388.6155866900176
+          ],
+          "text": "12"
+        },
+        {
+          "position": [
+            234.36777583187393,
+            524.0000000000001
+          ],
+          "text": "8"
+        }
+      ],
+      "headers": {
+        "series": "species",
+        "x_value": "treatment",
+        "y_value": "Asat"
+      }
+    },
+    "B": {
+      "bounds": [
+        824.2430939226521,
+        23.35911602209945,
+        1476.6298342541438,
+        595.657458563536
+      ],
+      "x": [
+        {
+          "position": [
+            869.7599999999999,
+            406.6700578034682
+          ],
+          "text": "CF"
+        },
+        {
+          "position": [
+            966.9586127167629,
+            415.0492485549133
+          ],
+          "text": "NF"
+        },
+        {
+          "position": [
+            1063.5986127167628,
+            431.2490173410404
+          ],
+          "text": "E-O3"
+        },
+        {
+          "position": [
+            1161.355838150289,
+            429.0145664739884
+          ],
+          "text": "CF"
+        },
+        {
+          "position": [
+            1258.5544508670519,
+            446.8901734104046
+          ],
+          "text": "NF"
+        },
+        {
+          "position": [
+            1354.0772254335259,
+            444.65572254335257
+          ],
+          "text": "E-O3"
+        }
+      ],
+      "y": [
+        {
+          "position": [
+            1412.1729479768785,
+            470.9105202312138
+          ],
+          "text": "0.2"
+        },
+        {
+          "position": [
+            1407.7040462427744,
+            348.57433526011556
+          ],
+          "text": "0.4"
+        }
+      ],
+      "headers": {
+        "series": "species",
+        "x_value": "treatment",
+        "y_value": "gs(molm-2s-1)"
+      }
+    }
+  }
+}

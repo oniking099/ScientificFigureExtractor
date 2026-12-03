@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFileDialog, QGridLayout, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QMainWindow, QMessageBox,
     QPlainTextEdit, QProgressBar, QPushButton, QSplitter, QStatusBar,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from app.core.context import AppContext
@@ -80,6 +80,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._ctx = context
         self._tasks: dict[str, Task] = {}
+        self._dismissed_tasks = set()
+        self._task_fields = list(range(5))
         self._bridge = TaskBridge()
         self._bridge.task_updated.connect(self._on_task_updated)
         self._bridge.fallback_notice.connect(self._on_fallback_notice)
@@ -100,7 +102,7 @@ class MainWindow(QMainWindow):
         from app import APP_BUILD_DATE, APP_VERSION
 
         self.setWindowTitle(
-            f"科研论文图表数据自动提取系统 ScientificFigureExtractor（{APP_VERSION} · {APP_BUILD_DATE}）")
+            f"科研论文图表数据自动提取系统 ScientificFigureExtractor（{APP_VERSION}.{APP_BUILD_DATE}）")
         self.resize(1180, 800)
         self._build_ui()
         self._refresh_device_panel()
@@ -230,10 +232,14 @@ class MainWindow(QMainWindow):
         self.btn_cancel.setToolTip("取消选中的进行中任务")
         self.btn_clear.setToolTip("从列表中移除已结束的任务（不删除工作目录数据）")
 
-        self.task_table = QTableWidget(0, 5)
-        self.task_table.setHorizontalHeaderLabels(["任务 ID", "文件", "状态", "进度", "说明"])
+        from app.gui.widgets.editable_table import EditableTable
+        self._task_labels = ("任务 ID", "文件", "状态", "进度", "说明")
+        self.task_table = EditableTable(0, 0)
+        self.task_table.set_structure_delete_handler(self._delete_task_sections)
+        self.task_table.set_structure_history(lambda: (tuple(self._task_fields), frozenset(self._dismissed_tasks)),
+                                              self._restore_task_structure)
         self.task_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.task_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.task_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.task_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.task_table.itemSelectionChanged.connect(self._on_selection_changed)
         layout.addWidget(self.task_table)
@@ -349,9 +355,17 @@ class MainWindow(QMainWindow):
         for final_file in sorted((task.work_dir / "final").glob("results_*.json")):
             data = _json.loads(final_file.read_text(encoding="utf-8"))
             records = [DataRecord.from_dict(r) for r in data.get("records", [])]
+            columns = None
+            if (final_file.parent / 'corrections.json').is_file():
+                from app.gui.review.review_window import review_columns
+                from app.review.correction_model import ReviewSession
+                session = ReviewSession.load(final_file)
+                records = session.export_records()
+                columns = dict(review_columns(session, records))
             outputs.update(export_all(
                 records, data.get("tables", []), _Path(directory),
                 validation=data.get("validation"), base_name=f"results_{data.get('source_file', 'out').rsplit('.', 1)[0]}",
+                columns=columns,
             ))
         if outputs:
             self.flow_guide.set_step(4, all_done=True)  # 全流程完成 ✓
@@ -377,6 +391,30 @@ class MainWindow(QMainWindow):
             if task and task.state.is_terminal:
                 self.task_table.removeRow(row)
                 self._tasks.pop(task.task_id, None)
+        if not self.task_table.rowCount():
+            self.task_table.setColumnCount(0)
+
+    def _delete_task_sections(self, kind, indices):
+        if kind == 'column':
+            removed = set(indices)
+            self._task_fields = [key for i,key in enumerate(self._task_fields) if i not in removed]
+        else:
+            for row in indices:
+                item = self.task_table.item(row, 0)
+                if item is not None:
+                    self._dismissed_tasks.add(item.data(Qt.UserRole))
+        self._redraw_task_list()
+
+    def _restore_task_structure(self, state):
+        fields, dismissed = state
+        self._task_fields, self._dismissed_tasks = list(fields), set(dismissed)
+        self._redraw_task_list()
+
+    def _redraw_task_list(self):
+        self.task_table.setRowCount(0)
+        self.task_table.setColumnCount(0)
+        for task in self._tasks.values():
+            self._display_task_row(task)
 
     def _on_open_workdir(self) -> None:
         work_root = self._ctx.config.resolve_path(self._ctx.config.get("tasks.work_root", "tasks"))
@@ -414,11 +452,25 @@ class MainWindow(QMainWindow):
         self._tasks[task.task_id] = task
         if task.state == TaskState.COMPLETED:
             self.flow_guide.set_step(3)  # ③ 可以审核了
+        self._display_task_row(task)
+        self._update_progress_bar(task)
+        summary = self._ctx.task_manager.stats_summary()
+        self.statusBar().showMessage(
+            f"任务 {summary['total']} | 进行中 {summary['active']} | 完成 {summary['completed']}"
+            f" | 失败 {summary['failed']} | 待审核 {summary['review']}"
+        )
+
+    def _display_task_row(self, task):
+        if task.task_id in self._dismissed_tasks or not self._task_fields:
+            return
+        if self.task_table.columnCount() != len(self._task_fields):
+            self.task_table.setColumnCount(len(self._task_fields))
+            self.task_table.setHorizontalHeaderLabels([self._task_labels[k] for k in self._task_fields])
         row = self._find_row(task.task_id)
         if row is None:
             row = self.task_table.rowCount()
             self.task_table.insertRow(row)
-            for col in range(5):
+            for col in range(len(self._task_fields)):
                 self.task_table.setItem(row, col, QTableWidgetItem())
             self.task_table.item(row, 0).setData(Qt.ItemDataRole.UserRole, task.task_id)
         values = [
@@ -428,14 +480,8 @@ class MainWindow(QMainWindow):
             f"{task.progress * 100:.0f}%",
             self._step_hint(task),
         ]
-        for col, text in enumerate(values):
-            self.task_table.item(row, col).setText(text)
-        self._update_progress_bar(task)
-        summary = self._ctx.task_manager.stats_summary()
-        self.statusBar().showMessage(
-            f"任务 {summary['total']} | 进行中 {summary['active']} | 完成 {summary['completed']}"
-            f" | 失败 {summary['failed']} | 待审核 {summary['review']}"
-        )
+        for col, key in enumerate(self._task_fields):
+            self.task_table.item(row, col).setText(values[key])
 
     def _find_row(self, task_id: str) -> int | None:
         for row in range(self.task_table.rowCount()):

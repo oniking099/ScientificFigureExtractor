@@ -158,6 +158,18 @@ class LineChartParser:
                 result.notes.append(f"剔除与文本重叠候选 {len(first_pass_markers) - len(kept)} 个")
             first_pass_markers = kept
 
+        from ..markers.linked_circles import linked_circles, circle_error_caps
+        circles = linked_circles(ctx.image, plot, theoretical_xs, ctx.items)
+        if circles:
+            # Erosion can split one rim into several differently shaped seeds.
+            # Only replace seeds inside a measured, line-connected symbol.
+            first_pass_markers = [
+                (x, m) for x, m in first_pass_markers
+                if not any(np.hypot(m.center.x-c.center.x, m.center.y-c.center.y)
+                           <= .64*c.bbox.width for c in circles)]
+            first_pass_markers.extend((m.center.x, m) for m in circles)
+        measured_caps = circle_error_caps(ctx.image, plot, circles) if circles else {}
+
         first_pass_markers.sort(key=lambda pair: pair[0])
 
         # 【M5】纯折线几何跟踪：marker 全空（line_only 无 marker 图）时启用
@@ -185,7 +197,9 @@ class LineChartParser:
         plot_y_bottom = plot.y2 - 2
         for (x_pixel, marker), (index, _m) in zip(first_pass_markers, enumerate(markers)):
             errorbar = None
-            if index < len(markers):
+            if marker in circles:
+                errorbar = measured_caps.get(marker)
+            elif index < len(markers):
                 errorbar = self._errorbar_detector.detect_at(
                     ctx.image, marker.center, max(marker.bbox.width, 6.0),
                     plot_y_top=plot_y_top, plot_y_bottom=plot_y_bottom,

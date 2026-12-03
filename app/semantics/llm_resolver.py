@@ -23,6 +23,11 @@ SYSTEM_PROMPT = (
 )
 
 
+def _request_in_child(resolver, user_payload, image_png, max_tokens, disable_thinking):
+    reply = resolver._chat(user_payload, image_png, max_tokens, disable_thinking)
+    return reply, resolver.last_error_text
+
+
 class LLMResolver:
     def __init__(self, base_url: str = "", api_key: str = "", model: str = "",
                  timeout_s: int = 20, max_retries: int = 1, enabled: bool = False,
@@ -79,6 +84,11 @@ class LLMResolver:
               disable_thinking: bool = False) -> Optional[str]:
         if not self.enabled:
             return None
+        from app.core.task_feedback import current_control, interruptible_call
+        if current_control() is not None:
+            reply, self.last_error_text = interruptible_call(
+                _request_in_child, self, user_payload, image_png, max_tokens, disable_thinking)
+            return reply
         import time
 
         import requests
@@ -90,12 +100,12 @@ class LLMResolver:
         if image_png:
             import base64
 
-            b64 = base64.b64encode(image_png).decode("ascii")
+            images = image_png if isinstance(image_png, (list, tuple)) else [image_png]
             user_content = [
-                {"type": "image_url",
-                 "image_url": {"url": f"data:image/png;base64,{b64}"}},
-                {"type": "text", "text": user_payload},
-            ]
+                {"type": "image_url", "image_url": {
+                    "url": "data:image/png;base64," + base64.b64encode(data).decode("ascii")}}
+                for data in images
+            ] + [{"type": "text", "text": user_payload}]
         last_error: Optional[Exception] = None
         # 显式禁用系统代理环境变量（http_proxy 常指向失效代理导致直连 API 全挂）；
         # 用户可经 llm.proxy 配置显式代理
@@ -237,6 +247,7 @@ class LLMResolver:
             return None
         # 归一：ISO 字符串 → timestamp 数值
         from datetime import datetime as _dt
+        from ..utils.dates import date_seconds
 
         values = []
         for value in result["values"]:
@@ -244,7 +255,7 @@ class LLMResolver:
                 values.append(float(value))
             elif isinstance(value, str):
                 try:
-                    values.append(_dt.fromisoformat(value.strip()).timestamp())
+                    values.append(date_seconds(_dt.fromisoformat(value.strip())))
                     result["kind"] = "datetime"
                 except ValueError:
                     try:
@@ -326,7 +337,7 @@ class LLMResolver:
             "legend_words": legend_words,
             "current_series_names": flat_names,
             "panels": panels_hint or None,
-            "caption": caption[:400],
+            "caption": caption,
         }, ensure_ascii=False)
         result = self._chat_json(payload)
         if result and isinstance(result.get("mapping"), dict):

@@ -19,16 +19,50 @@ from ..models.schemas import Point
 @dataclass(frozen=True)
 class ErrorbarPixels:
     center: Point
-    upper_y: float          # 上端像素 y（图像坐标，向下增大）
-    lower_y: float          # 下端像素 y
+    upper_y: Optional[float]
+    lower_y: Optional[float]
     symmetric: bool
     has_caps: bool
     confidence: float
+    upper_support: float = 0.
+    lower_support: float = 0.
+
+    def endpoint_candidates(self, dx=0., dy=0.):
+        from ..workbench.vertical_error import Endpoint
+        return [Endpoint(self.center.x + dx, y + dy, "bitmap", support,
+                         "局部墨线连接端帽" if support >= .85 else "局部连续细茎终止")
+                for y, support in ((self.upper_y, self.upper_support), (self.lower_y, self.lower_support))
+                if y is not None]
 
 
 class ErrorbarDetector:
     def __init__(self, cap_width_ratio: float = 1.6) -> None:
         self._cap_ratio = cap_width_ratio
+
+    @staticmethod
+    def hatched_bar_upper_cap(image, bbox, plot):
+        """Follow the upward stem only to its first centered horizontal cap."""
+        left, top, right, _ = bbox
+        width, center = right-left, (left+right)/2
+        x0,x1 = max(0,round(center-.43*width)),min(image.shape[1],round(center+.43*width)+1)
+        y0,y1 = max(0,int(plot.y1)),min(image.shape[0],int(round(top))+1)
+        gray = cv2.cvtColor(image[y0:y1,x0:x1],cv2.COLOR_BGR2GRAY)
+        if not gray.size:
+            return None
+        _, mask = cv2.threshold(gray,0,1,cv2.THRESH_BINARY_INV|cv2.THRESH_OTSU)
+        horizontal = cv2.morphologyEx(mask,cv2.MORPH_OPEN,
+                                      np.ones((1,max(3,round(.13*width))|1),np.uint8))
+        cx = center-x0
+        for x,y,w,h,_ in sorted(cv2.connectedComponentsWithStats(horizontal,8)[2][1:],
+                                 key=lambda stat:-stat[1]):
+            if not (.13*width <= w <= .7*width and h < .08*width and
+                    abs(x+(w-1)/2-cx) < .075*width and y+h < y1-y0-1):
+                continue
+            radius = max(1,round(.055*width))
+            stem = mask[y+h:-1, max(0,round(cx)-radius):round(cx)+radius+1]
+            if stem.size and stem.any(axis=1).all() and stem.mean(axis=0).max() >= .85:
+                return float(y0+y+(h-1)/2)
+        return None
 
     def detect_bar(self, image, bbox, plot) -> Optional[ErrorbarPixels]:
         """Read a thin stem/cap relative to body fill, never follow the body itself."""
@@ -44,7 +78,7 @@ class ErrorbarDetector:
         center_half = max(1, int(round(.02*width)))
         gap_limit = max(1, int(round(.02*width)))
         contrast = max(4., .06*float(np.ptp(gray)))
-        endpoints = []
+        endpoints, supports = [], []
         for direction, limit in ((-1, int(plot.y1)), (1, min(int(bottom),int(plot.y2)))):
             gap = 0
             samples = []
@@ -73,20 +107,25 @@ class ErrorbarDetector:
                 stem_width = float(np.percentile([count for _, count in samples], 25))
                 minimum = max(3., .05*width, self._cap_ratio*stem_width)
                 cap_rows = [y for y, count in samples if count >= minimum]
-            if cap_rows:
+            if cap_rows and abs(cap_rows[-1] - samples[-1][0]) <= max(1, .04 * width):
                 terminal = [cap_rows[-1]]
                 for y in reversed(cap_rows[:-1]):
                     if abs(y-terminal[-1]) > 1:
                         break
                     terminal.append(y)
                 endpoints.append(float(np.mean(terminal)))
+                stem_rows = [row for row, count in samples if count < minimum]
+                # Require a connecting stem separated from the horizontal body edge.
+                supports.append(.95 if stem_rows and abs(terminal[-1] - cy) > max(1, .035*width) else 0.)
             else:
                 endpoints.append(None)
+                supports.append(0.)
         upper, lower = endpoints
         if upper is None and lower is None:
             return None
         return ErrorbarPixels(center=Point(float(cx),float(top)), upper_y=upper,
-                              lower_y=lower, symmetric=False, has_caps=True, confidence=.85)
+                              lower_y=lower, symmetric=False, has_caps=True, confidence=.85,
+                              upper_support=supports[0], lower_support=supports[1])
 
     @staticmethod
     def _capless_bar_stem(image, bbox, plot) -> Optional[ErrorbarPixels]:
@@ -155,9 +194,12 @@ class ErrorbarDetector:
         if (not all(scans) or sum(map(len,scans)) < max(3,.08*width)
                 or abs(float(np.median(colors[0]))-float(np.median(colors[1]))) > 3*contrast):
             return None
+        supports = [(.95 if cap else .75) if abs(end-top) > max(1, .05*width) else 0.
+                    for cap, end in zip(cap_flags, ends)]
         return ErrorbarPixels(center=Point(float(cx),float(top)),
                               upper_y=ends[0],lower_y=ends[1],
-                              symmetric=False,has_caps=any(cap_flags),confidence=.85 if any(cap_flags) else .75)
+                              symmetric=False,has_caps=any(cap_flags),confidence=.85 if any(cap_flags) else .75,
+                              upper_support=supports[0], lower_support=supports[1])
 
     def detect_at(
         self,
@@ -193,23 +235,22 @@ class ErrorbarDetector:
         lower_end = self._scan_direction(mask, x_lo, x_hi, marker_bottom, +1, int(plot_y_bottom), marker_size)
         if upper_end is None and lower_end is None:
             return None
-        has_caps = self._has_cap(mask, x_lo, x_hi, upper_end if upper_end is not None else marker_top) \
-            or self._has_cap(mask, x_lo, x_hi, lower_end if lower_end is not None else marker_bottom)
+        upper_cap = upper_end is not None and self._has_cap(mask, x_lo, x_hi, upper_end)
+        lower_cap = lower_end is not None and self._has_cap(mask, x_lo, x_hi, lower_end)
+        has_caps = upper_cap or lower_cap
         # 单侧且无端帽 → 大概率是穿过 marker 的数据线，不是误差棒
         if (upper_end is None) != (lower_end is None) and not has_caps:
             return None
-        upper_y = float(upper_end) if upper_end is not None else float(marker_top)
-        lower_y = float(lower_end) if lower_end is not None else float(marker_bottom)
-
-        up_span = marker_center.y - upper_y
-        low_span = lower_y - marker_center.y
+        up_span = marker_center.y - upper_end if upper_end is not None else 0.
+        low_span = lower_end - marker_center.y if lower_end is not None else 0.
         denom = max(up_span + low_span, 1e-6)
         symmetric = abs(up_span - low_span) / denom < 0.35
         confidence = 0.5 + (0.2 if has_caps else 0.0) + (0.15 if symmetric else 0.0)
         confidence = min(0.9, confidence + 0.1 if (upper_end is not None and lower_end is not None) else 0.0)
         return ErrorbarPixels(
-            center=marker_center, upper_y=float(upper_y), lower_y=float(lower_y),
+            center=marker_center, upper_y=upper_end, lower_y=lower_end,
             symmetric=symmetric, has_caps=has_caps, confidence=float(confidence),
+            upper_support=.9 if upper_cap else 0., lower_support=.9 if lower_cap else 0.,
         )
 
     def _scan_direction(self, mask, x_lo, x_hi, start_y, direction, boundary, marker_size):

@@ -219,6 +219,8 @@ def autofix_panel(target, panel, engine, llm_cfg: dict,
     （主 P5 + llm_verify 第二票 crosscheck）→ 真删（VLM_AUTO_DELETED 逐点
     留痕，导出 Corrections 收录）；证据不齐/单票/无验证配置/auto_fix 关
     → 只标 suggest_delete。"""
+    if panel.collection.get('needs_region'):
+        return "本组范围待确认，已保留原数据。"
     suspects = verify_panel(target, panel, engine, llm_cfg, project_cache,
                             deadline=deadline, progress_cb=progress_cb)
     if not suspects:
@@ -332,10 +334,11 @@ def autofix_target(target, engine, llm_cfg: dict,
                    auto_fix_enabled: bool = True) -> Optional[str]:
     if target.kind != "chart":
         return None
+    from app.workbench.manual_stages import is_manual
     notes = [autofix_panel(target, p, engine, llm_cfg, project_cache,
                            deadline=deadline, progress_cb=progress_cb,
                            verify_cfg=verify_cfg,
                            auto_fix_enabled=auto_fix_enabled)
-             for p in target.panels]
+             for p in target.panels if not is_manual(target, p, 'points')]
     notes = [n for n in notes if n]
     return "；".join(notes) if notes else None

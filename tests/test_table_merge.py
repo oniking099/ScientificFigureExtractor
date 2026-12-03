@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from app.tables.table_merge import merge_table_targets
 
 
@@ -40,17 +42,16 @@ def test_merge_with_header_repeat_dedup():
     assert any(r == 3 and t == "EO" for r, t in texts)
 
 
-def test_column_count_mismatch_warns():
+def test_column_count_mismatch_keeps_independent_tables():
     cont = [["EO", "11.9"], ["EO+CO2", "12.2"]]
-    merged, notes = merge_table_targets(_cells(MAIN), 1, _cells(cont), 1)
-    assert any("列数不一致" in n for n in notes)
-    assert max(c["row"] for c in merged) == 4  # 数据仍续接
+    with pytest.raises(ValueError,match="列数不一致"):
+        merge_table_targets(_cells(MAIN), 1, _cells(cont), 1)
 
 
-def test_column_drift_warns():
+def test_column_drift_without_repeated_headers_keeps_independent_tables():
     cont = [["EO", "11.9", "1.0"], ["EO+CO2", "12.2", "0.9"]]
-    merged, notes = merge_table_targets(_cells(MAIN), 1, _cells(cont, x_base=500.0), 1)
-    assert any("偏移" in n for n in notes)
+    with pytest.raises(ValueError,match="偏移"):
+        merge_table_targets(_cells(MAIN), 1, _cells(cont, x_base=500.0), 1)
 
 
 def test_empty_segments():

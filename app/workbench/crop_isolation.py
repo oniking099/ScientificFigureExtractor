@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import Optional
 
+import numpy as np
+
 from .models import AxisGroup, DataPoint, Panel, ReviewState, Series
 
 EDGE_MARGIN_PX = 3.0   # 贴边容差：框外 ≤3px 视为截断保留（"超出量程不删"条款）
@@ -25,6 +27,22 @@ def manual_locked(point: DataPoint) -> bool:
     return (point.source == "manual"
             or point.review_state in (ReviewState.MANUAL_CORRECTED,
                                       ReviewState.CONFIRMED))
+
+
+def only_frame_line(image, point, box):
+    """A measured border with no variation along it has no separate marker at this position."""
+    x1, y1, x2, y2 = box
+    radius = max(2, round(.02 * min(x2-x1, y2-y1)))
+    x, y = round(point.pixel_x), round(point.pixel_y)
+    near_h = min(abs(y-y1), abs(y-y2)) <= radius
+    near_v = min(abs(x-x1), abs(x-x2)) <= radius
+    if not (near_h or near_v):
+        return False
+    patch = image[max(0,y-radius):y+radius+1, max(0,x-radius):x+radius+1]
+    if min(patch.shape[:2]) < radius or patch.max() == patch.min():
+        return False
+    return ((near_h and not np.ptp(patch, axis=1).any()) or
+            (near_v and not np.ptp(patch, axis=0).any()))
 
 
 def _tick_pixels(group: Optional[AxisGroup]) -> list[float]:

@@ -41,16 +41,18 @@ class AxisDetectionResult:
 
 
 class AxisDetector:
-    def detect(self, image: np.ndarray, items: list[OCRItem], region_bbox: Optional[BBox] = None) -> AxisDetectionResult:
-        result = self._detect_with_thresholds(image, items, region_bbox, h_ratio=0.55, v_ratio=0.5)
+    def detect(self, image: np.ndarray, items: list[OCRItem], region_bbox: Optional[BBox] = None,
+               *, y_model_type: str | None = None) -> AxisDetectionResult:
+        result = self._detect_with_thresholds(image, items, region_bbox, h_ratio=0.55, v_ratio=0.5, y_model_type=y_model_type)
         if result.x_axis_y is None or result.y_axis_x is None:
             # 宽松重试：子图 crop 常含图例/边距，轴线占宽比低（真实文献踩坑）
-            relaxed = self._detect_with_thresholds(image, items, region_bbox, h_ratio=0.3, v_ratio=0.3)
+            relaxed = self._detect_with_thresholds(image, items, region_bbox, h_ratio=0.3, v_ratio=0.3, y_model_type=y_model_type)
             if relaxed.x_axis_y is not None and relaxed.y_axis_x is not None:
                 return relaxed
         return result
 
-    def _detect_with_thresholds(self, image, items, region_bbox, *, h_ratio: float, v_ratio: float) -> AxisDetectionResult:
+    def _detect_with_thresholds(self, image, items, region_bbox, *, h_ratio: float, v_ratio: float,
+                                y_model_type: str | None = None) -> AxisDetectionResult:
         result = AxisDetectionResult()
         height, width = image.shape[:2]
 
@@ -127,7 +129,7 @@ class AxisDetector:
 
         # 刻度筛选
         result.x_tick_items = select_x_tick_items(items, x_axis_y, x_min, x_max)
-        result.y_tick_items = select_y_tick_items(items, y_axis_x, y_min, y_max)
+        result.y_tick_items = select_y_tick_items(items, y_axis_x, y_min, y_max, model_type=y_model_type)
         result.confidence = 0.6 + 0.1 * min(2, len(result.evidence))
         if len(result.x_tick_items) >= 2 and len(result.y_tick_items) >= 2:
             result.confidence = min(0.95, result.confidence + 0.15)

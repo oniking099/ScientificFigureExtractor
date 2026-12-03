@@ -105,6 +105,7 @@ def apply_classification(target: ExtractionTarget, result: dict) -> None:
         target.chart_type = result["chart_type"]
     if result.get("no_split"):
         target.no_split = True
+    target.classified_multi_panel = result.get("is_multi_panel") is True and not target.no_split
     note = (f"[V4判型/{result['source']}] kind={result['kind']} "
             f"chart_type={result.get('chart_type')} "
             f"conf={result.get('confidence', 0):.2f} "

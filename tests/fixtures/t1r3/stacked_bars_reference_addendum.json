@@ -1,0 +1,90 @@
+{
+  "metadata": {
+    "source_crop_sha256": "69ae768e7bfcb8cccfb07c7c7d77cdc86bbd9f86d04afe15799d9a1c757a94ef",
+    "original_reference_sha256_before": "40be6a07968cdfe0cf834c9812489db7209f8cb9d6c95a14cc26f620d61c297f",
+    "original_reference_sha256_after": "40be6a07968cdfe0cf834c9812489db7209f8cb9d6c95a14cc26f620d61c297f",
+    "original_reference_unchanged": true,
+    "inputs": [
+      "crop300.png",
+      "pixel_reference_reviewed.json"
+    ],
+    "product_outputs_or_test_results_read": false,
+    "status": "append_only_independent_source_reference_correction"
+  },
+  "changes": [
+    {
+      "selector": {
+        "panel": "B",
+        "category": "PI/R",
+        "series": "eO3"
+      },
+      "field": "error_lower_interval",
+      "old": [
+        1000,
+        1002
+      ],
+      "revised": [
+        1002.5,
+        1004.5
+      ],
+      "independent_source_evidence": {
+        "strong_last_row": 1003,
+        "partial_transition_row": 1004,
+        "weak_ringing_row": 1005,
+        "viewed_nearest_neighbor_source_crop": "B_PI_R_blue_source_nearest12.png"
+      },
+      "reason": "The old spread<=20 neutral-color gate excluded strongly contrasting but tinted terminal pixels.",
+      "coordinate_convention": "Conservative terminal band: from last strong pixel-row cell lower coordinate (row-.5) through the partial transition cell upper coordinate (row+.5). Not a subpixel reconstruction of author data."
+    },
+    {
+      "selector": {
+        "panel": "B",
+        "category": "R/R",
+        "series": "eO3"
+      },
+      "field": "error_lower_interval",
+      "old": [
+        900,
+        902
+      ],
+      "revised": [
+        902.5,
+        904.5
+      ],
+      "independent_source_evidence": {
+        "strong_last_row": 903,
+        "partial_transition_row": 904,
+        "weak_ringing_row": 905,
+        "viewed_nearest_neighbor_source_crop": "B_R_R_blue_source_nearest12.png"
+      },
+      "reason": "The old spread<=20 neutral-color gate excluded strongly contrasting but tinted terminal pixels.",
+      "coordinate_convention": "Conservative terminal band: from last strong pixel-row cell lower coordinate (row-.5) through the partial transition cell upper coordinate (row+.5). Not a subpixel reconstruction of author data."
+    },
+    {
+      "selector": {
+        "panel": "A",
+        "category": "PI",
+        "series": "CF-air"
+      },
+      "field": "error_lower_interval",
+      "old": [
+        207,
+        209
+      ],
+      "revised": [
+        208.5,
+        210.5
+      ],
+      "independent_source_evidence": {
+        "strong_last_row": 209,
+        "partial_transition_row": 210,
+        "weak_ringing_row": 211,
+        "viewed_nearest_neighbor_source_crop": "A_PI_green_source_nearest16.png"
+      },
+      "reason": "The old spread<=20 neutral-color gate excluded strongly contrasting but tinted terminal pixels.",
+      "coordinate_convention": "Conservative terminal band: from last strong pixel-row cell lower coordinate (row-.5) through the partial transition cell upper coordinate (row+.5). Not a subpixel reconstruction of author data."
+    }
+  ],
+  "unchanged": "Original references are retained. All other fields and endpoint intervals are unchanged by this addendum.",
+  "uncertainty": "Source pixel/ringing uncertainty remains; no correction based on symmetry or current product values."
+}

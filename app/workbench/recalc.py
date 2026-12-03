@@ -97,14 +97,36 @@ def validate_axis_group(group: AxisGroup) -> tuple[bool, str]:
     return True, ""
 
 
+def calibrated_y_axes(panel: Panel) -> list[AxisGroup]:
+    return [g for g in panel.axis_groups if g.role == "y" and validate_axis_group(g)[0]]
+
+
+def point_calibration_error(panel: Panel) -> str:
+    """Point entry needs the panel's X and at least one usable Y transform."""
+    x_axis = panel.group("x")
+    if x_axis is None:
+        return "缺少 X 轴"
+    valid, reason = validate_axis_group(x_axis)
+    if not valid:
+        return f"X 轴：{reason}"
+    if calibrated_y_axes(panel):
+        return ""
+    y_axis = panel.group("y")
+    return f"Y 轴：{validate_axis_group(y_axis)[1]}" if y_axis else "缺少 Y 轴"
+
+
 def _invalidate_point_values(point: DataPoint, invalid: list[str]) -> None:
     point.extra["calibration_pending"] = invalid
     point.review_state = ReviewState.FORCED_REVIEW
+    invalid = [role for role in invalid if role not in point.extra.get("preserved_calibration_roles", ())]
+    if not invalid:
+        return
     point.extra.setdefault("uncalibrated_values", {
         name: getattr(point, name) for name in
         ("x_value", "y_value", "error", "error_upper", "error_lower")})
-    if "X" in invalid and "manual_x_value" not in point.extra:
-        point.x_value = None
+    if "X" in invalid:
+        if "manual_x_value" not in point.extra:
+            point.x_value = None
         for key in ('error_x_left', 'error_x_right'):
             if key in point.extra:
                 point.extra['uncalibrated_values'].setdefault(key, point.extra[key])
@@ -112,6 +134,10 @@ def _invalidate_point_values(point: DataPoint, invalid: list[str]) -> None:
     if "Y" in invalid:
         if "manual_y_value" not in point.extra:
             point.y_value = None
+        if point.error_pixel_upper is not None and point.error_pixel_lower is not None:
+            for key in ("error_pixel_upper", "error_pixel_lower"):
+                point.extra["uncalibrated_values"].setdefault(key, getattr(point, key))
+        recompute_y_error(point, None)
         if "manual_error_value" not in point.extra:
             point.error = point.error_upper = point.error_lower = None
 
@@ -132,12 +158,77 @@ def series_y_group(panel: Panel, series: Series) -> Optional[AxisGroup]:
     return groups[0] if len(groups) == 1 else None
 
 
+def recompute_y_error(point: DataPoint, model: Optional[AxisModel]) -> None:
+    from .vertical_error import recompute
+    recompute(point, model)
+
+
+def calibrated_x_value(point, model):
+    if "manual_x_value" in point.extra:
+        return point.extra["manual_x_value"]
+    pixel = (point.extra.get("bar_group_x_pixel", point.pixel_x)
+             if "x_value" not in point.extra.get("manual_fields", []) else point.pixel_x)
+    return float(model.pixel_to_value(pixel))
+
+
+def set_off_plot(point, axis, outside):
+    roles = set(point.extra.get("manual_value_outside_plot", []))
+    if outside:
+        roles.add(axis)
+    else:
+        roles.discard(axis)
+    if roles:
+        point.extra["manual_value_outside_plot"] = sorted(roles)
+    else:
+        point.extra.pop("manual_value_outside_plot", None)
+
+
+def locate_manual_value(point, axis, model, bounds):
+    """A typed value owns this dimension. Rounded X alone keeps its measured pixel."""
+    if axis == "x" and "x_before_rounding" in point.extra:
+        return
+    value = point.extra["manual_" + axis + "_value"]
+    if value is None:
+        set_off_plot(point, axis.upper(), False)
+        return
+    located = False
+    if model is not None:
+        try:
+            pixel = model.value_to_pixel(value)
+            if np.isfinite(pixel) and (not model.broken or any(
+                    lo <= pixel <= hi for lo, hi, *_ in model.segments)):
+                setattr(point, "pixel_" + axis, float(pixel))
+                i = 0 if axis == "x" else 1
+                located = not bounds or bounds[i] <= pixel < bounds[i + 2]
+        except (ValueError, ArithmeticError):
+            pass
+    set_off_plot(point, axis.upper(), not located)
+
+
+def _unscoped_legacy_review(point):
+    """Old MANUAL_CORRECTED records predate per-cell provenance."""
+    return (point.review_state == ReviewState.MANUAL_CORRECTED
+            and not any(k.startswith("manual_") or k in ("table_values", "input_text", "category_binding")
+                        for k in point.extra))
+
+
+def remember_measurement_review(point):
+    """A subsequent annotation must not erase a prior review of the whole measurement."""
+    if point.review_state == ReviewState.CONFIRMED or _unscoped_legacy_review(point):
+        point.extra["measurement_reviewed"] = True
+
+
+def _keep_disproven_measurement(point):
+    return (point.review_state == ReviewState.CONFIRMED or point.extra.get("measurement_reviewed")
+            or (point.source == "manual" and point.extra.get("manual_added", True))
+            or _unscoped_legacy_review(point))
+
+
 def point_for_export(panel: Panel, series: Series, point: DataPoint) -> DataPoint:
     """Mask disproven automatic numbers on a copy; never alter source evidence."""
     from copy import deepcopy
-    from .crop_isolation import manual_locked
     invalid = invalid_saved_axis_roles(panel, series)
-    if invalid and not manual_locked(point):
+    if invalid and not _keep_disproven_measurement(point):
         point = deepcopy(point)
         _invalidate_point_values(point, invalid)
     return point
@@ -145,7 +236,6 @@ def point_for_export(panel: Panel, series: Series, point: DataPoint) -> DataPoin
 
 def guard_loaded_project(project) -> int:
     """Make stale automatic measurements pending before GUI display; caller journals."""
-    from .crop_isolation import manual_locked
     changed = 0
     for target in project.targets:
         for panel in target.panels:
@@ -154,7 +244,7 @@ def guard_loaded_project(project) -> int:
                 if not invalid:
                     continue
                 for point in series.points:
-                    if manual_locked(point):
+                    if _keep_disproven_measurement(point):
                         continue
                     from copy import deepcopy
                     before = deepcopy(point.to_dict())
@@ -263,60 +353,85 @@ class RecalcEngine:
 
     # ------------------------------------------------------------------ 点
 
-    def recompute_point(self, point: DataPoint, x_group: AxisGroup, y_group: AxisGroup) -> DataPoint:
+    def recompute_point(self, point: DataPoint, x_group: AxisGroup, y_group: AxisGroup,
+                        *, roles=("X", "Y"), bounds=None) -> DataPoint:
         """像素 → 数值（第二十八节：移动点后自动重算，不许手填像素）。"""
-        groups = (x_group, y_group)
-        invalid = [role for role, g in zip(("X", "Y"), groups)
-                   if g is None or not validate_axis_group(g)[0]]
+        groups = {role: group for role, group in (("X", x_group), ("Y", y_group)) if role in roles}
+        invalid = [role for role, g in groups.items() if g is None or not validate_axis_group(g)[0]]
+        if 'X' in roles and 'X' not in invalid and point.extra.get('category_binding', {}).get('deleted_tick'):
+            from .category_axis import category_tick_needs_review
+            if category_tick_needs_review(x_group, point):
+                invalid.append('X')
+        if 'preserved_calibration_roles' in point.extra:
+            held = set(point.extra['preserved_calibration_roles']) - (set(roles) - set(invalid))
+            if held:
+                point.extra['preserved_calibration_roles'] = sorted(held)
+            else:
+                point.extra.pop('preserved_calibration_roles')
+        pending = sorted(set(point.extra.get("calibration_pending", ())).difference(roles).union(invalid))
         if invalid:
-            point.extra["calibration_pending"] = invalid
+            point.extra["calibration_pending"] = pending
             point.review_state = ReviewState.FORCED_REVIEW
+            for role in invalid:
+                if point.extra.get("manual_" + role.lower() + "_value") is not None:
+                    locate_manual_value(point, role.lower(), None, bounds)
             # An unfinished human calibration is a draft: do not overwrite
             # previously stored values (including the other, still valid axis).
-            if (any(g is not None and g.manual_model_type for g in groups)
-                    and all(g is not None and not g.calibration_cleared for g in groups)
+            if (len(roles) == 2 and any(g is not None and g.manual_model_type for g in groups.values())
+                    and all(g is not None and not g.calibration_cleared for g in groups.values())
                     and not point.extra.get("manual_added")):
                 return point
             _invalidate_point_values(point, invalid)
+        if pending:
+            point.extra["calibration_pending"] = pending
         else:
             point.extra.pop("calibration_pending", None)
-        x_model = axis_model_of(x_group) if "X" not in invalid else None
-        y_model = axis_model_of(y_group) if "Y" not in invalid else None
-        if x_model is not None and "manual_x_value" not in point.extra:
-            x_pixel = (point.extra.get("bar_group_x_pixel", point.pixel_x)
-                       if "x_value" not in point.extra.get("manual_fields", []) else point.pixel_x)
-            point.x_value = float(x_model.pixel_to_value(x_pixel))
-        elif "manual_x_value" in point.extra:
+        x_model = axis_model_of(x_group) if "X" in roles and "X" not in invalid else None
+        y_model = axis_model_of(y_group) if "Y" in roles and "Y" not in invalid else None
+        if x_model is not None:
+            from .category_axis import category_ordinal, is_category_axis
+            if "manual_x_value" in point.extra:
+                # A typed quantitative override is not a category ordinal.
+                # Reinterpreting it as an index could move a measured bar to another cluster.
+                if not is_category_axis(x_group):
+                    locate_manual_value(point, "x", x_model, bounds)
+                point.x_value = point.extra["manual_x_value"]
+            elif is_category_axis(x_group):
+                point.x_value = category_ordinal(x_group, point)
+            else:
+                point.x_value = calibrated_x_value(point, x_model)
+            ends = point.extra.get("error_x_pixels")
+            if ends is not None and len(ends) == 2:
+                for end, field in zip(ends, ("error_x_left", "error_x_right")):
+                    supported = end is not None and (not x_model.broken or any(
+                        lo <= end <= hi for lo,hi,*_ in x_model.segments))
+                    point.extra[field] = float(x_model.pixel_to_value(end)) if supported else None
+            elif roles == ("X",) and any(point.extra.get(k) is not None for k in ("error_x_left","error_x_right")):
+                point.extra["uncalibrated_x_error"] = {k:point.extra.get(k) for k in ("error_x_left","error_x_right")}
+                point.extra["error_x_left"] = point.extra["error_x_right"] = None
+                point.extra["x_error_review_reason"] = "新 X 定标下缺少原始横误差端点，请重新定位"
+        elif "X" in roles and "manual_x_value" in point.extra:
             point.x_value = point.extra["manual_x_value"]
         if y_model is not None:
             if "manual_y_value" not in point.extra:
                 point.y_value = float(y_model.pixel_to_value(point.pixel_y))
             else:
                 point.y_value = point.extra["manual_y_value"]
-            if "manual_error_value" in point.extra:
-                point.error = point.error_upper = point.error_lower = point.extra["manual_error_value"]
-                return point
-            if point.y_value is None:
-                return point  # 用户只清空Y时，未选中的误差内容保留，不能以空Y重算端点差。
-            if point.error_pixel_upper is not None:
-                upper_end = float(y_model.pixel_to_value(point.error_pixel_upper))
-                point.error_upper = abs(upper_end - point.y_value)
-            if point.error_pixel_lower is not None:
-                lower_end = float(y_model.pixel_to_value(point.error_pixel_lower))
-                point.error_lower = abs(lower_end - point.y_value)
-            observed = [value for value in (point.error_upper, point.error_lower)
-                        if value is not None]
-            if observed:
-                point.error = sum(observed) / len(observed)
+                locate_manual_value(point, "y", y_model, bounds)
+            recompute_y_error(point, y_model)
         return point
 
-    def recompute_panel(self, panel: Panel) -> Panel:
+    def recompute_panel(self, panel: Panel, changed_axis=None) -> Panel:
         """该 panel 下所有系列的所有点按各自轴组重算（轴/系列变更后）。"""
         x_group = panel.group("x")
         for series in panel.series:
             y_group = series_y_group(panel, series)
+            if changed_axis is not None and changed_axis is not x_group and changed_axis is not y_group:
+                continue
             for point in series.points:
-                self.recompute_point(point, x_group, y_group)
+                roles = (changed_axis.role.upper(),) if changed_axis else ("X", "Y")
+                self.recompute_point(point, x_group, y_group, roles=roles,
+                                     bounds=panel.plot_bbox_analysis or panel.bbox_analysis)
         return panel
 
     def recompute_series(self, panel: Panel, series: Series) -> Series:
@@ -324,7 +439,8 @@ class RecalcEngine:
         x_group = panel.group("x")
         y_group = series_y_group(panel, series)
         for point in series.points:
-            self.recompute_point(point, x_group, y_group)
+            self.recompute_point(point, x_group, y_group, roles=("Y",),
+                                 bounds=panel.plot_bbox_analysis or panel.bbox_analysis)
         return series
 
 

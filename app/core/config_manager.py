@@ -11,6 +11,7 @@ import json
 import os
 import platform
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Optional
 
@@ -19,6 +20,15 @@ import yaml
 from .exceptions import ConfigError
 
 _PROJECT_ROOT_MARKERS = ("app", "config", "docs")
+_PERSONAL_SWITCHES = ("llm.enabled", "v4.enhance", "v4.bpath")
+
+
+def _model_connection(settings: dict) -> dict:
+    if not all(isinstance(settings.get(k), str) and settings[k].strip()
+               for k in ("model", "base_url", "api_key")):
+        return {}
+    return {k: settings[k] for k in ("provider", "model", "base_url", "api_key")
+            if isinstance(settings.get(k), str) and settings[k].strip()}
 
 
 def project_root() -> Path:
@@ -52,9 +62,35 @@ class ConfigManager:
         )
         self.user_path = Path(user_path) if user_path else self.default_path.parent / "user.yaml"
         self._config: dict[str, Any] = {}
+        try:
+            from sfe_personal_model import MODEL
+        except ModuleNotFoundError as exc:
+            if exc.name != "sfe_personal_model":
+                raise
+            MODEL = {}
+        self._personal_model = _model_connection(MODEL)
+        self.personal_models_always_on = bool(self._personal_model)
         self.reload()
+        if not self._personal_model and default_path is None and not getattr(sys, "frozen", False):
+            self._personal_model = _model_connection(self.get("llm", {}))
+        self.activate_personal_models()
 
-    def reload(self) -> None:
+    def has_personal_key_for(self, connection: dict) -> bool:
+        """The bundled default applies to its configured provider and endpoint."""
+        if not self._personal_model:
+            return False
+        address = str(connection.get("base_url") or self._personal_model["base_url"]).strip().rstrip("/")
+        vendor = connection.get("provider") or self._personal_model.get("provider")
+        return (address == self._personal_model["base_url"].strip().rstrip("/") and
+                vendor == self._personal_model.get("provider"))
+
+    def activate_personal_models(self) -> None:
+        """Start a personal application/project session with its text and visual provider ready."""
+        if self._personal_model:
+            for key in _PERSONAL_SWITCHES:
+                self.set(key, True)
+
+    def reload(self, *, changed_sections=()) -> None:
         if not self.default_path.exists():
             raise ConfigError(f"默认配置不存在: {self.default_path}")
         try:
@@ -71,7 +107,22 @@ class ConfigManager:
             except yaml.YAMLError as exc:
                 raise ConfigError(f"用户配置解析失败: {exc}") from exc
 
+        # Saving an unrelated preference must not reapply yesterday's disabled flag.
+        # A model-settings edit can still close the gate for the current project.
+        session_flags = {key: self.get(key) for key in _PERSONAL_SWITCHES
+                         if self._config and self._personal_model and key.split(".")[0] not in changed_sections}
+        user_model = override.get("llm") or {}
+        if self.has_personal_key_for(user_model):
+            # Use the bundled connection as a fallback. A new GUI key takes
+            # effect on this reload and remains the effective key on restart.
+            base = deep_merge(base, {"llm": self._personal_model})
+            override["llm"] = {k: v for k, v in user_model.items()
+                               if k not in self._personal_model or (isinstance(v, str) and v.strip())}
         self._config = deep_merge(base, override)
+        for key, value in session_flags.items():
+            self.set(key, value)
+        if self.personal_models_always_on:
+            self.activate_personal_models()
         self.validate()
 
     def validate(self) -> None:
@@ -99,6 +150,12 @@ class ConfigManager:
 
     def set(self, dotted_key: str, value: Any) -> None:
         """仅修改内存中的配置（用于运行时切换），不落盘。"""
+        if self.personal_models_always_on:
+            if dotted_key in _PERSONAL_SWITCHES:
+                value = True
+            elif dotted_key in ("llm", "v4") and isinstance(value, dict):
+                value = {**value, **{key.split(".")[1]: True for key in _PERSONAL_SWITCHES
+                                     if key.split(".")[0] == dotted_key}}
         parts = dotted_key.split(".")
         node = self._config
         for part in parts[:-1]:
@@ -130,7 +187,45 @@ class ConfigManager:
             _yaml.safe_dump(user_data, allow_unicode=True, sort_keys=False),
             encoding="utf-8",
         )
-        self.reload()
+        self.reload(changed_sections={parts[0]})
+
+    def _read_user_overrides(self) -> dict:
+        if not self.user_path.exists():
+            return {}
+        try:
+            data = yaml.safe_load(self.user_path.read_text(encoding="utf-8")) or {}
+        except (UnicodeError, yaml.YAMLError):
+            # YAML diagnostics can include the source line with a credential.
+            raise ValueError("本机配置无法解析，原配置已保留。") from None
+        if not isinstance(data, dict):
+            raise ValueError("本机配置格式无效，原配置已保留。")
+        return data
+
+    def user_sections(self, keys) -> dict:
+        """Snapshot top-level overrides. None means the section was inherited."""
+        data = self._read_user_overrides()
+        return {key: data.get(key) for key in keys}
+
+    def save_user_sections(self, sections: dict) -> None:
+        """Persist a related set of top-level overrides in a single replacement."""
+        data = self._read_user_overrides()
+        for key, value in sections.items():
+            if value is None:
+                data.pop(key, None)
+            else:
+                data[key] = value
+        self.user_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", dir=self.user_path.parent,
+                                             encoding="utf-8", delete=False) as tmp:
+                tmp_path = Path(tmp.name)
+                yaml.safe_dump(data, tmp, allow_unicode=True, sort_keys=False)
+            os.replace(tmp_path, self.user_path)
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
+        self.reload(changed_sections=sections)
 
     @property
     def config_hash(self) -> str:

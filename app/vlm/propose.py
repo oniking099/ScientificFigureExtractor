@@ -132,11 +132,20 @@ def _validate_points(data: Optional[dict]) -> Optional[list[dict]]:
 
 
 def propose_for_panel(target, panel: Panel, engine, llm_cfg: dict,
-                      project_cache: dict, chart_hint: str = "") -> Optional[str]:
+                      project_cache: dict, chart_hint: str = "", *, explicit=False) -> Optional[str]:
     """B 路径：VLM 提候选 → snap 墨点吸附 → vlm_proposed 点（FORCED_REVIEW）→
     重算。返回说人话摘要；未触发/失败返回 None。"""
+    from app.workbench.manual_stages import is_manual
+    from .bar_proposals import is_bar_panel
+    if is_bar_panel(target, panel):
+        chart_hint = 'bar'
+    if panel.collection.get('needs_region'):
+        if engine is None or not engine.resolve_point_region(target, panel, engine.get_analysis_image(target)):
+            return "当前定标无法唯一确定绘图区，请在定标页确认本组裁剪范围后再智能补点。"
+    if is_manual(target, panel, 'points') or (panel.collection.get('points_user_emptied') and not explicit):
+        return None
     ok, reason = should_trigger_b_path(panel)
-    if not ok:
+    if not ok and not (explicit and chart_hint == 'bar'):
         return None
     image = engine.get_analysis_image(target)
     if image is None:
@@ -147,6 +156,21 @@ def propose_for_panel(target, panel: Panel, engine, llm_cfg: dict,
     crop = pc.crop(image)
     if crop.size < 400:
         return None
+    if chart_hint == 'bar' and explicit:
+        from .bar_proposals import pending_bar_positions, saved_bar_proposals, supplement_bar_bodies
+        saved = saved_bar_proposals(panel, (pc.x1, pc.y1, pc.x2, pc.y2))
+        added, supported = supplement_bar_bodies(target, panel, engine, image, saved)
+        conflicts = sum(w.get('code') == 'SMART_BAR_POINT_CONFLICT' for w in panel.warnings)
+        if saved or supported or conflicts or not llm_cfg:
+            pending = len(pending_bar_positions(saved))
+            message = f'原图柱体支持 {supported} 个点，本次新增 {added} 个，已有 {supported-added} 个。'
+            if conflicts:
+                message += f'另有 {conflicts} 处与已有点归属冲突，可在问题中心定位。'
+            if pending:
+                return message + f'另有 {pending} 个模型位置未能唯一匹配柱顶，可展开核对。'
+            if not supported and not llm_cfg and not saved:
+                return message + '模型未启用。可在原图上补数据点。'
+            return message
     gridlines, form = _grid_hints(panel, pc)
     series_hints = _series_hints(panel)
     if chart_hint == "bar":
@@ -165,20 +189,20 @@ def propose_for_panel(target, panel: Panel, engine, llm_cfg: dict,
                                "message": "VLM 提点未生效（调用失败或输出为空）"
                                           "——请人工在取点页「图上添加点」"})
         return None
-    if len(points) > B_PATH_MAX_POINTS:
+    if chart_hint != 'bar' and len(points) > B_PATH_MAX_POINTS:
         panel.warnings.append({"code": "VLM_BPATH_DENSE", "level": "WARNING",
                                "message": f"VLM 提出 {len(points)} 点超上限 "
                                           f"{B_PATH_MAX_POINTS}（密集散点 VLM 漏点"
                                           f"严重，方案边界）——不自动补，转人工"})
         return None
     if chart_hint == 'bar':
-        # The deterministic bar path has already failed. A marker centroid is
-        # not a bar top: preserve the proposal without inventing measurements.
-        panel.warnings.append({'code': 'VLM_BAR_CANDIDATES', 'level': 'WARNING',
-            'message': f'{len(points)} 个柱顶候选缺少可确认柱体边界，请人工取点；候选已保存',
+        from .bar_proposals import update_bar_notice
+        warning = {'code': 'VLM_BAR_CANDIDATES',
             'candidates': points, 'response': data,
-            'crop_bbox': [pc.x1, pc.y1, pc.x1 + pc.w, pc.y1 + pc.h]})
-        return f'柱顶候选 {len(points)} 个待人工核对，未生成数值'
+            'crop_bbox': [pc.x1, pc.y1, pc.x2, pc.y2]}
+        panel.warnings.append(warning)
+        update_bar_notice(warning)
+        return warning['message']
     y_group = panel.group("y", "left") or panel.group("y")
     series = panel.series[0] if panel.series else None
     if series is None:
@@ -188,12 +212,12 @@ def propose_for_panel(target, panel: Panel, engine, llm_cfg: dict,
     added = dropped = 0
     for cand in points:
         px, py = pc.norm_to_px(cand["x"], cand["y"])
-        snap = snap_to_ink(image, px, py, radius=26)
+        snap = snap_to_ink(crop, px - pc.x1, py - pc.y1, radius=26)
         if snap.status == "empty" or snap.centroid is None:
             dropped += 1        # 零墨丢弃=幻觉保险丝（100% 留痕）
             continue
         point = DataPoint(
-            pixel_x=snap.centroid[0], pixel_y=snap.centroid[1],
+            pixel_x=snap.centroid[0] + pc.x1, pixel_y=snap.centroid[1] + pc.y1,
             source="vlm_proposed",
             confidence=0.55, review_state=ReviewState.FORCED_REVIEW,
             extra={"vlm_proposed": True, "snap_status": snap.status})
@@ -390,11 +414,19 @@ def axis_ticks_rescue(target, panel: Panel, engine, llm_cfg: dict,
     ④真实短线优先、容差按短线间距归一化，无短线支撑的候选拒绝留痕，
     本轴缺短线时保留文字位置候选；⑤锚定后终集单调复验（同线双挂剔除）。
     """
+    from app.workbench.manual_stages import is_manual
+    if panel.collection.get('needs_region') or is_manual(target, panel, 'calibration'):
+        return None
     image = engine.get_analysis_image(target)
     if image is None:
         return None
     rescued = []
-    grid_pos = _grid_position(panel, target)
+    # Keep the tick-label margins from this panel, excluding adjoining panels.
+    x1,y1,x2,y2 = panel.bbox_analysis
+    left, top = max(0,int(x1)), max(0,int(y1))
+    local_image = image[top:min(image.shape[0],int(y2)),left:min(image.shape[1],int(x2))]
+    if not local_image.size:
+        return None
     for role, side, axis_side in (("x", "", "下"), ("y", "left", "左"),
                                   ("y", "right", "右")):
         if role == "x":
@@ -412,9 +444,9 @@ def axis_ticks_rescue(target, panel: Panel, engine, llm_cfg: dict,
                  and t.pixel is not None]
         if len(valid) >= 2:
             continue
-        xml, version = render_p1(axis_side, role, grid_pos=grid_pos,
-                                 img_wh=(image.shape[1], image.shape[0]))
-        data = vlm_call("P1-axis-ticks", xml, version, to_png(image), llm_cfg,
+        xml, version = render_p1(axis_side, role, grid_pos="单图",
+                                 img_wh=(local_image.shape[1], local_image.shape[0]))
+        data = vlm_call("P1-axis-ticks", xml, version, to_png(local_image), llm_cfg,
                         project_cache=project_cache, thinking="disabled",
                         meta={"exp": "axis-rescue", "role": role,
                               "side": side or axis_side})
@@ -431,6 +463,9 @@ def axis_ticks_rescue(target, panel: Panel, engine, llm_cfg: dict,
                 continue
             try:
                 pixel = float(t.get("axis_pixel"))
+                if not 0 <= pixel < local_image.shape[1 if role == 'x' else 0]:
+                    continue
+                pixel += left if role == 'x' else top
             except (TypeError, ValueError):
                 continue
             value = _parse_tick_value(text)

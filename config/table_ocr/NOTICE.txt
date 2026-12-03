@@ -1,0 +1,12 @@
+RapidOCR (rapidocr-onnxruntime 1.4.4), its PaddleOCR PP-OCRv4
+detection and recognition models, and the bundled PP-OCR classifier
+come from the rapidocr_onnxruntime-1.4.4-py3-none-any wheel.
+Copyright the RapidOCR and PaddlePaddle contributors. Apache License 2.0.
+https://github.com/RapidAI/RapidOCR
+https://github.com/PaddlePaddle/PaddleOCR
+
+ONNX Runtime 1.30.0 CPU, Microsoft and contributors, comes from
+onnxruntime-1.30.0-cp311-cp311-win_amd64.whl. This distribution includes
+its Windows x64 CPython 3.11 inference module, native libraries, MIT
+license, privacy statement and upstream third-party notices.
+https://github.com/microsoft/onnxruntime

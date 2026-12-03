@@ -154,8 +154,8 @@ def _tick_payload(t: dict) -> dict:
 
 def datetime_value(tick: Tick) -> Optional[SemanticTime]:
     """把 datetime 刻度的 timestamp 还原为 SemanticTime（导出用）。"""
-    from datetime import datetime as _dt
+    from ..utils.dates import date_from_seconds
 
     if tick.kind != "full-date":
         return None
-    return SemanticTime("full-date", _dt.fromtimestamp(tick.value), tick.text)
+    return SemanticTime("full-date", date_from_seconds(tick.value), tick.text)

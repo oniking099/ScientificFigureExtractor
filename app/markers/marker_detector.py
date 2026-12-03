@@ -243,7 +243,14 @@ def _split_vertical_stack(comp: np.ndarray) -> list[np.ndarray]:
             merged[-1][1] = b[1]
         else:
             merged.append([b[0], b[1]])
-    segs = [comp[b[0]:b[1] + 1] for b in merged if b[1] - b[0] + 1 >= 4]
+    # The caller samples the original ROI for both position and color. Keep
+    # the row origin when a single connected stroke is split at a thin stem.
+    segs = []
+    for start, stop in merged:
+        if stop-start+1 >= 4:
+            segment = np.zeros_like(comp)
+            segment[start:stop+1] = comp[start:stop+1]
+            segs.append(segment)
     return segs if len(segs) >= 2 else [comp]
 
 

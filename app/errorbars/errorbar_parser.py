@@ -1,6 +1,6 @@
 """误差棒数值解析（第二十节）：像素端点经 Y AxisModel 转换。
 
-对称 → mean/error；非对称 → error_upper/error_lower。
+只采用一个有独立像素依据的端，幅度经 Y 轴公式求出。
 误差类型（SD/SEM/CI…）不在此判断——那是语义模块（第二十一节）的职责。
 """
 
@@ -25,23 +25,11 @@ class ErrorbarValues:
 
 class ErrorbarParser:
     def parse(self, pixels: ErrorbarPixels, y_axis: AxisModel) -> ErrorbarValues:
+        from ..workbench.vertical_error import choose_endpoint
         mean = y_axis.pixel_to_value(pixels.center.y)
-        upper_value = y_axis.pixel_to_value(pixels.upper_y)   # 上端 → 数值大
-        lower_value = y_axis.pixel_to_value(pixels.lower_y)   # 下端 → 数值小
-        # 像素 y 向下增长：上端像素小 → 数值大（Y 轴 a<0）
-        if upper_value < lower_value:
-            upper_value, lower_value = lower_value, upper_value
-
-        if pixels.symmetric:
-            upper_err = upper_value - mean
-            lower_err = mean - lower_value
-            return ErrorbarValues(
-                mean=float(mean), error=float((upper_err + lower_err) / 2),
-                symmetric=True, confidence=pixels.confidence,
-            )
-        return ErrorbarValues(
-            mean=float(mean),
-            error_upper=float(upper_value - mean),
-            error_lower=float(mean - lower_value),
-            symmetric=False, confidence=pixels.confidence,
-        )
+        endpoint = choose_endpoint(c for c in pixels.endpoint_candidates() if c.y != pixels.center.y)
+        if endpoint is None:
+            return ErrorbarValues(mean=float(mean), symmetric=False)
+        amplitude = abs(float(y_axis.pixel_to_value(endpoint.y)) - mean)
+        return ErrorbarValues(mean=float(mean), symmetric=False, error=amplitude,
+                              confidence=endpoint.confidence)

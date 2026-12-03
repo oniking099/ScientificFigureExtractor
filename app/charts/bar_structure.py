@@ -93,6 +93,144 @@ def _bar_saturation_gate(hsv_region: np.ndarray) -> float:
     return float(np.clip(bg_s + 25.0, 35.0, 80.0))
 
 
+def bar_fill_pattern(interior):
+    """Distinguish plain paper, one diagonal, or two intersecting diagonals."""
+    if min(interior.shape, default=0) < 3:
+        return None
+    if np.mean(interior < 160) < .05 and np.median(interior) > 210:
+        return 'plain'
+    dx = cv2.Sobel(interior, cv2.CV_32F, 1, 0)
+    dy = cv2.Sobel(interior, cv2.CV_32F, 0, 1)
+    strength = np.abs(dx) + np.abs(dy)
+    diagonal = ((strength > max(20., np.ptp(interior)*.6)) &
+                (np.minimum(np.abs(dx), np.abs(dy)) >= .35*np.maximum(np.abs(dx), np.abs(dy))))
+    if np.mean(diagonal) < .12:
+        return None
+    positive = np.mean((dx*dy)[diagonal] > 0)
+    if positive > .75 or positive < .25:
+        return 'diagonal-up' if positive > .75 else 'diagonal-down'
+    # Crosshatching forms continuous strokes. A stipple instead has repeated,
+    # isolated compact ink islands distributed along the interior.
+    _, ink = cv2.threshold(interior, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    _, _, stats, centers = cv2.connectedComponentsWithStats(ink)
+    h, w = interior.shape
+    islands = [(a, cx, cy) for (x, y, bw, bh, a), (cx,cy) in zip(stats[1:], centers[1:])
+               if x > 0 and y > 0 and x+bw < w and y+bh < h
+               and .5 <= bw/bh <= 2 and a >= .55*bw*bh]
+    if len(islands) >= 3:
+        areas, xs, ys = np.asarray(islands).T
+        typical = np.median(areas)
+        similar = (.5*typical <= areas) & (areas <= 1.7*typical)
+        if (similar.sum() >= max(3, .75*len(areas))
+                and min(np.ptp(xs[similar]), np.ptp(ys[similar])) >= 1.3*np.sqrt(typical)):
+            return 'dotted'
+    return 'cross'
+
+
+def bar_face_style(face, color):
+    """Read the hatch and the paper/fill behind it, independent of stripe coverage."""
+    if min(face.shape[:2], default=0) < 3:
+        return "plain", color
+    gray = cv2.cvtColor(face, cv2.COLOR_BGR2GRAY)
+    low, high = np.percentile(gray, [10, 90])
+    # Fine compression noise on a uniformly printed gray face has Sobel
+    # gradients in both directions but no separate dark hatch pigment.
+    pattern = bar_fill_pattern(gray) if high-low > .18*max(1,high) else None
+    if not pattern or pattern == "plain":
+        return "plain", color
+    light = face[gray >= np.percentile(gray, 75)]
+    return pattern, tuple(map(int,np.median(light, axis=0)))
+
+
+def _hatched_caps(gray, ink, width, baseline):
+    """Measure horizontal bar tops with hatched interiors and two sides to baseline."""
+    horizontal = cv2.morphologyEx(ink, cv2.MORPH_OPEN,
+                                  np.ones((1, max(3, round(.65*width)) | 1), np.uint8))
+    bars = []
+    for x, y, w, h, _ in cv2.connectedComponentsWithStats(horizontal, 8)[2][1:]:
+        if not .75*width <= w <= 1.3*width or h > .06*width or baseline-y < .4*width:
+            continue
+        top = float(y+(h-1)/2)
+        margin = max(1, round(.12*w))
+        sides = []
+        for edge in (x, x+w-1):
+            tol = max(1, round(.035*w))
+            strip = ink[y+h:baseline, max(0,edge-tol):edge+tol+1]
+            if not strip.size:
+                break
+            support = strip.mean(axis=0)
+            if support.max() < .8:
+                break
+            near = np.flatnonzero(support >= .95*support.max())+max(0,edge-tol)
+            sides.append(float(near[np.argmin(abs(near-edge))]))
+        if len(sides) != 2:
+            continue
+        patch = gray[y+margin:baseline-margin,x+margin:x+w-margin]
+        pattern = bar_fill_pattern(patch)
+        if pattern in ('diagonal-up','diagonal-down','cross','dotted'):
+            shade = int(np.median(patch))
+            bars.append(((sides[0],top,sides[1],float(baseline)),(shade,)*3,pattern))
+    return bars
+
+
+def textured_bar_rectangles(image, plot, references):
+    """Locate textured neighbours using measured body widths and baseline ink."""
+    if not references:
+        return []
+    x0,y0 = max(0,int(plot.x1)),max(0,int(plot.y1))
+    crop = image[y0:int(np.ceil(plot.y2)), x0:int(np.ceil(plot.x2))]
+    if not crop.size:
+        return []
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    level, ink = cv2.threshold(gray,0,1,cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    widths = [b[2]-b[0] for b,_ in references]
+    width = float(np.median(widths))
+    baseline = int(np.clip(round(np.median([b[3] for b,_ in references])-y0),0,gray.shape[0]-1))
+    radius = max(1,round(.18*width))
+    start,end = max(0,baseline-radius),min(gray.shape[0],baseline+radius+1)
+    baseline = start+int(ink[start:end].sum(axis=1).argmax())
+    # Bridge only printing gaps much shorter than one bar width.
+    closed = cv2.morphologyEx(ink,cv2.MORPH_CLOSE,
+                              np.ones((max(1,round(.12*width))|1,1),np.uint8))
+    gaps = closed[:baseline+1] == 0
+    tops = np.max(np.where(gaps,np.arange(baseline+1)[:,None]+1,0),axis=0)
+    columns = np.flatnonzero(baseline-tops >= 1.2*width)
+    runs = np.split(columns,np.flatnonzero(np.diff(columns)>1)+1)
+    edges = [(float(np.mean(run)),int(np.median(tops[run]))) for run in runs
+             if 0<len(run)<=.3*width]
+    caps = _hatched_caps(gray, ink, width, baseline)
+    result = [((a+x0,b+y0,c+x0,d+y0),color,pattern) for (a,b,c,d),color,pattern in caps]
+    for (left,lt),(right,rt) in zip(edges,edges[1:]):
+        w = right-left
+        if not any(.75*v <= w <= 1.3*v for v in widths):
+            continue
+        x1,x2 = int(np.ceil(left)),int(np.floor(right))
+        y = max(lt,rt)
+        edge = max(1,round(.15*w))
+        first,last = max(0,y-edge),min(baseline,y+edge+1)
+        cap = ink[first:last,x1:x2+1].mean(axis=1)
+        rows = np.flatnonzero(cap >= .78)
+        if not len(rows):
+            continue
+        top = first+int(rows[0])
+        interior = gray[top+edge:baseline-edge, x1+edge:x2-edge+1]
+        if min(interior.shape, default=0) < 3:
+            continue
+        coverage = np.mean(interior<=level)
+        if not .12 < coverage < .85:
+            continue
+        pattern = bar_fill_pattern(interior)
+        if pattern not in ('diagonal-up','diagonal-down','cross','dotted'):
+            continue
+        if any(abs(a-left) < .1*w and abs(b-top) < .1*w for (a,b,_,_),_,_ in caps):
+            continue
+        color = tuple(int(v) for v in np.median(
+            crop[top+edge:baseline-edge,x1+edge:x2-edge+1].reshape(-1,3),axis=0))
+        # A stroke column's center lies half a pixel inside its raster cell.
+        result.append(((left+x0+.5,float(top+y0),right+x0+.5,float(baseline+y0)),color,pattern))
+    return result
+
+
 def filled_bar_rectangles(image, plot, axis_y=None):
     """Measure solid dark bodies independently of attached thin error stems/axes."""
     x1,y1=max(0,int(plot.x1)),max(0,int(plot.y1))
@@ -175,3 +313,117 @@ def bar_structure_evidence(image: np.ndarray) -> bool:
         return True
 
     return _check(sat_mask) or _check(dark_mask)
+
+
+def outlined_bar_roof(image, bbox):
+    """Locate the upper paper-to-ink boundary on both printed shoulders.
+
+    Only refine a lower-half estimate on a narrow, uniform rim that is
+    darker than both the paper above it and the uniform fill below it.
+    """
+    left, top, right, base = bbox
+    width = right - left
+    if width < 8 or base-top < width*.6:
+        return top
+    radius = max(3, round(.18*width))
+    y0, y1 = max(0, round(top)-radius), min(image.shape[0], round(top)+radius+1)
+    if y1-y0 < 2*radius+1:
+        return top
+    positions = []
+    middles = []
+    for lo, hi in ((.09,.23), (.77,.91)):
+        x0, x1 = max(0, round(left+lo*width)), min(image.shape[1], round(left+hi*width))
+        if x1-x0 < 2:
+            return top
+        pixels = image[y0:y1, x0:x1]
+        gray = cv2.cvtColor(pixels, cv2.COLOR_BGR2GRAY)
+        profile = np.median(gray, axis=1)
+        ends = max(2, round(radius*.35))
+        paper, fill = np.median(profile[:ends]), np.median(profile[-ends:])
+        darkest = np.min(profile)
+        if min(paper-darkest, fill-darkest) < .22*max(paper, fill):
+            return top
+        level = (darkest+min(paper,fill))/2
+        band = np.flatnonzero(profile < level)
+        if (len(band) < 3 or np.any(np.diff(band) != 1) or band[0] < ends
+                or band[-1] >= len(profile)-ends or len(band) > .16*width):
+            return top
+        # The upper edge of the dark roof excludes the antialias halo.
+        # Interpolate the first nearly opaque ink between pixel centres.
+        level = .15*paper + .85*darkest
+        before = int(np.flatnonzero(profile <= level)[0])
+        if before == 0 or profile[before-1] <= profile[before]:
+            return top
+        edge = y0+before-1 + (profile[before-1]-level)/(profile[before-1]-profile[before])
+        positions.append(edge)
+        middles.append(y0+(band[0]+band[-1])/2)
+    if abs(positions[0]-positions[1]) > max(.8, .018*width):
+        return top
+    if top < np.mean(middles):
+        return top
+    roof = float(np.mean(positions))
+    return roof if top-roof > max(1., .015*width) else top
+
+
+def solid_bar_step_top(image, bbox):
+    """Measure an unoutlined solid fill at half contrast on both shoulders.
+
+    Return the existing top for outlined, textured or ambiguous bodies. The
+    coordinates belong to the image supplied to the body detector.
+    """
+    left, original_top, right, base = bbox
+    width = right - left
+    height = base - original_top
+    if image is None or image.ndim != 3 or image.shape[2] != 3 or min(width, height) < 4:
+        return original_top
+
+    # The outer columns of each shoulder exclude the side stroke; the inner
+    # limit leaves the error stem and its caps out of the fill measurement.
+    radius = max(3, int(np.ceil(0.28 * width)))
+    start = max(0, int(np.floor(original_top)) - radius)
+    stop = min(image.shape[0], int(np.ceil(original_top)) + radius + 1, int(base))
+    if stop - start < 5:
+        return original_top
+    interior_top = max(stop - 1, int(original_top + 0.30 * height))
+    interior_end = min(image.shape[0], int(original_top + 0.75 * height))
+    if interior_end <= interior_top:
+        return original_top
+    shoulder_positions = []
+    for lower, upper in ((0.14, 0.34), (0.66, 0.86)):
+        x0 = max(0, int(np.ceil(left + lower * width)))
+        x1 = min(image.shape[1], int(np.floor(left + upper * width)) + 1)
+        if x1 - x0 < 2:
+            return original_top
+        body = image[interior_top:interior_end, x0:x1].reshape(-1, 3)
+        fill = np.median(body, axis=0)
+        rows = np.median(image[start:stop, x0:x1], axis=1)
+        paper = np.median(rows[:max(2, radius // 2)], axis=0)
+        direction = fill - paper
+        contrast = np.linalg.norm(direction)
+        if contrast < 12:
+            return original_top
+        # A hatch may average to a flat shade. Inspect raw pixels over the
+        # body depth before modelling a single, uniform fill.
+        spread = np.percentile(np.linalg.norm(body - fill, axis=1), 90)
+        if spread > max(3, 0.07 * contrast):
+            return original_top
+        # Projection works for both dark and coloured fills on any paper.
+        profile = ((rows - paper) @ direction) / (contrast * contrast)
+        # A differently coloured outline can project onto the fill endpoint.
+        # A genuine antialiased step stays on the paper-to-fill colour line.
+        residual = (rows - paper) - profile[:, None] * direction
+        if np.linalg.norm(residual, axis=1).max() > max(3, 0.08 * contrast):
+            return original_top
+        if np.max(profile) > 1.10 or np.min(profile) < -0.10:
+            return original_top
+        if abs(np.median(profile[-max(2, radius // 2):]) - 1) > 0.10:
+            return original_top
+        crossings = np.flatnonzero((profile[:-1] < 0.5) & (profile[1:] >= 0.5))
+        if len(crossings) != 1 or np.any(np.diff(profile) < -0.10):
+            return original_top
+        i = int(crossings[0])
+        shoulder_positions.append(start + i + (0.5 - profile[i]) / (profile[i + 1] - profile[i]))
+
+    if abs(shoulder_positions[0] - shoulder_positions[1]) > max(0.75, 0.035 * width):
+        return original_top
+    return float(np.mean(shoulder_positions))

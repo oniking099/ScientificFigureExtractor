@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from ..core.logger import get_logger
+from ..core.task_feedback import progress_checkpoint
 
 logger = get_logger("workbench.captions")
 
@@ -28,6 +29,90 @@ CAPTION_HEAD = re.compile(
 
 _KIND_MAP = {"fig": "figure", "figure": "figure", "tab": "table", "table": "table"}
 _KIND_LABEL = {"figure": "Fig. ", "table": "Table "}
+
+
+def number_identity(kind, number):
+    number = number.strip()
+    if not re.fullmatch(r'S?\d+[a-z]?', number, re.I):
+        return ''
+    if number[:1].lower() == 's':
+        number = 'S' + number[1:]
+    return ('Table ' if kind == 'table' else 'Fig. ') + number
+
+
+def display_identity(target):
+    kind = getattr(target, 'kind', 'chart')
+    label = '表' if kind == 'table' else '图'
+    raw = (getattr(target, 'figure_no', '') or '').strip()
+    if not raw:
+        return f'{label}（待补号）'
+    match = re.fullmatch(r'(Fig(?:ure)?|Tab(?:le)?|图|表)\.?\s*(S?\d+[a-z]?)', raw, re.I)
+    if match:
+        table = match[1].casefold() in ('tab', 'table', '表')
+        if table != (kind == 'table'):
+            return f'{label}（待核对编号，原 {raw}）'
+        return f'{label} {match[2]}'
+    return f'{label} {raw}'
+
+
+def assign_identity(target, number, entry=None, *, source='human'):
+    identity = number_identity(target.kind, number)
+    if not identity:
+        raise ValueError('请输入原文编号，例如 3、S1 或 2a。')
+    target.figure_no = identity
+    target.caption = entry.text if entry is not None else ''
+    if target.figure_schema is not None:
+        target.figure_schema.figure_no = identity
+        target.figure_schema.sources['figure_no'] = source
+
+
+def recover_table_identities(project):
+    """Repair only the unchanged auto-assigned identity from an old chart-first crop."""
+    from pathlib import Path
+    from types import SimpleNamespace
+    import hashlib
+    import pymupdf
+    from .history import transaction
+
+    automatic = {}
+    human = set()
+    for event in project.operation_history.get('events', ()):
+        details = event.get('details') or {}
+        key = details.get('target_id')
+        if event['action'] == 'analysis.complete':
+            automatic[key] = details.get('automatic_result') or {}
+        elif event['action'] == 'target.identity.edit' and event.get('actor') == 'human':
+            human.add(key)
+    candidates = []
+    for target in project.targets:
+        if target.kind != 'table' or target.target_id in human:
+            continue
+        old = automatic.get(target.target_id, {})
+        if (not re.match(r'^Fig(?:ure)?\.?\s*\w', target.figure_no, re.I)
+                or old.get('figure_no') != target.figure_no or old.get('caption') != target.caption
+                or old.get('page_no') != target.page_no or tuple(old.get('bbox_pt', ())) != tuple(target.bbox_pt)):
+            continue
+        schema = target.figure_schema
+        if schema and (schema.figure_no != target.figure_no or schema.sources.get('figure_no') not in (None,'caption')):
+            continue
+        candidates.append(target)
+    if not candidates:
+        return
+    payload = project.rendered_pdf_bytes or project.source_document_bytes
+    if not payload and project.document_hash and Path(project.document_path).is_file():
+        data = Path(project.document_path).read_bytes()
+        if hashlib.sha256(data).hexdigest() == project.document_hash:
+            payload = data
+    if not payload or b'%PDF-' not in payload[:1024]:
+        return
+    with pymupdf.open(stream=payload, filetype='pdf') as pdf:
+        registry = CaptionRegistry.scan(SimpleNamespace(_doc=pdf))
+    for target in candidates:
+        matches = [entry for entry in registry.entries if entry.kind == 'table' and entry.page_no == target.page_no
+                   and CaptionRegistry([entry]).match(target.page_no, target.bbox_pt, 'table')]
+        if len(matches) == 1:
+            with transaction(project, 'target.identity.recover', 'system', {'target_id': target.target_id}):
+                assign_identity(target, matches[0].number, matches[0], source='caption')
 
 
 @dataclass
@@ -70,6 +155,7 @@ class CaptionRegistry:
         candidates: list[CaptionEntry] = []
         body_sizes: list[float] = []
         for page_index in range(doc.page_count):
+            progress_checkpoint()
             page = doc[page_index]
             try:
                 data = page.get_text("dict")

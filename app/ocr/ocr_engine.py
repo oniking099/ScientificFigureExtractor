@@ -91,8 +91,30 @@ class PaddleOCREngine(BaseOCREngine):
 
     # ------------------------------------------------------------------ 初始化
 
-    def _init_engine(self) -> None:
+    def _create_engine(self, use_gpu):
+        import sys
         from pathlib import Path
+        from paddleocr import PaddleOCR
+
+        kwargs = dict(use_angle_cls=True, lang=self._lang, use_gpu=use_gpu,
+                      det_limit_side_len=self._det_limit_side_len, show_log=False)
+        install = Path(sys.executable).parent
+        if getattr(sys, "frozen", False) and (install / "build-info.json").is_file():
+            if self._lang != "en":
+                raise ValueError("当前离线安装包含英文 OCR 模型，请将 OCR 语言设为 en。")
+            for role in ("det", "rec", "cls"):
+                directory = install / "ocr-models" / role
+                for filename in ("inference.pdmodel", "inference.pdiparams"):
+                    if not (directory / filename).is_file():
+                        raise FileNotFoundError(f"缺少离线 OCR 模型，请修复安装：{directory / filename}")
+                kwargs[f"{role}_model_dir"] = str(directory)
+        try:
+            return PaddleOCR(**kwargs)
+        except TypeError:
+            kwargs.pop("show_log", None)
+            return PaddleOCR(**kwargs)
+
+    def _init_engine(self) -> None:
 
         _ensure_nvidia_dlls()
         import paddle  # 延迟到明确需要时
@@ -103,19 +125,7 @@ class PaddleOCREngine(BaseOCREngine):
             paddle.set_device(paddle_device)
         except Exception:
             logger.warning("paddle.set_device(%s) 失败，使用默认设备", paddle_device)
-        from paddleocr import PaddleOCR
-
-        kwargs: dict[str, Any] = {
-            "use_angle_cls": True,
-            "lang": self._lang,
-            "det_limit_side_len": self._det_limit_side_len,
-            "show_log": False,
-        }
-        try:
-            self._engine = PaddleOCR(**kwargs)
-        except TypeError:
-            kwargs.pop("show_log", None)
-            self._engine = PaddleOCR(**kwargs)
+        self._engine = self._create_engine(device.is_gpu)
         self._engine_device = paddle_device
         logger.info("PaddleOCR 引擎就绪: device=%s lang=%s", paddle_device, self._lang)
 
@@ -125,33 +135,30 @@ class PaddleOCREngine(BaseOCREngine):
         import paddle
 
         paddle.set_device("cpu")
-        from paddleocr import PaddleOCR
-
-        kwargs: dict[str, Any] = {
-            "use_angle_cls": True,
-            "lang": self._lang,
-            "det_limit_side_len": self._det_limit_side_len,
-            "show_log": False,
-        }
-        try:
-            self._engine = PaddleOCR(**kwargs)
-        except TypeError:
-            kwargs.pop("show_log", None)
-            self._engine = PaddleOCR(**kwargs)
+        self._engine = self._create_engine(False)
         self._engine_device = "cpu"
 
     # ------------------------------------------------------------------ 识别
 
-    def _run_ocr(self, image) -> Optional[list]:
+    def _run_ocr(self, image, *, recognition_only=False) -> Optional[list]:
         """执行一次识别；OOM 时释放缓存重试一次（batch 维度 Phase 14 接入）。"""
         def _do(_batch_hint: int):
+            if recognition_only:
+                return self._engine.ocr(image, det=False, cls=False)
             return self._engine.ocr(image, cls=True)
 
         try:
             return self._compute.with_oom_recovery(_do, batch_size=1)
         except GPUOOMError:
             self._reinit_on_cpu()
-            return self._engine.ocr(image, cls=True)
+            return _do(1)
+
+    def recognize_label(self, image):
+        """Read a geometrically isolated legend label without redetecting text boxes."""
+        with self._infer_lock:
+            result = self._run_ocr(image, recognition_only=True)
+        lines = (result or [None])[0]
+        return lines[0] if lines and len(lines) == 1 else ("", 0.)
 
     def process_page(self, image, page_number: int) -> OCRPageResult:
         import threading

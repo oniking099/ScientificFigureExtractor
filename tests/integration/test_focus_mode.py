@@ -69,8 +69,8 @@ def test_focus_edit_updates_value(qapp):
     assert pt.review_state == ReviewState.MANUAL_CORRECTED
 
 
-def test_confirm_advances_to_next_panel(qapp):
-    """确认子图 a → 自动切子图 b（panel_switch 信号）。"""
+def test_confirm_keeps_current_panel_until_explicit_selection(qapp):
+    """确认只属于当前子图，下一子图由用户明确选择。"""
     from app.gui.pages.points_page import _panel_unconfirmed
 
     page, target, pa, pb = _make_two_panel_page(qapp)
@@ -79,20 +79,17 @@ def test_confirm_advances_to_next_panel(qapp):
     page._confirm()
     QApplication.processEvents()
     assert not _panel_unconfirmed(pa), "子图 a 应全部 CONFIRMED"
-    assert switched and switched[0] == 1, f"应切到子图 b（index=1），实际 {switched}"
+    assert not switched and page._panel is pa
 
 
-def test_confirm_last_panel_enters_summary(qapp):
-    """确认最后一个子图 → 自动切汇总大表（列数>4）。"""
+def test_confirm_last_panel_preserves_columns(qapp):
+    """最后一个子图确认后，取点表仍保持当前布局。"""
     page, target, pa, pb = _make_two_panel_page(qapp)
-    # 先确认 a（切到 b），再确认 b → 无下一子图 → 进汇总
     page._confirm()
     page.load_panel(target, pb)          # 切到 b
     page._confirm()
     QApplication.processEvents()
-    assert page._focus_mode is False, "全部确认后应切汇总大表"
-    assert page.table.columnCount() > 4, "汇总表应含因子/误差类型/置信度/状态等全列"
-    assert page.btn_confirm.isVisible() is False
+    assert page._focus_mode and page.table.columnCount() == 4
 
 
 def test_mode_toggle_and_back(qapp):

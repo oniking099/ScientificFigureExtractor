@@ -20,12 +20,14 @@ import pymupdf as fitz
 
 from ..core.exceptions import InputError
 from ..core.logger import get_logger
+from ..core.task_feedback import progress_checkpoint
 
 logger = get_logger("io.document")
 
 SCREEN_DPI = 96.0
 DEFAULT_VIEW_DPI = 120.0
 DEFAULT_ANALYSIS_DPI = 300.0
+IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.tif', '.tiff', '.bmp'}
 
 
 @dataclass(frozen=True)
@@ -41,8 +43,13 @@ class Document:
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self.original_suffix = self.path.suffix.lower()
-        self._pdf_path = self._ensure_pdf()
-        self._doc = fitz.open(str(self._pdf_path))
+        if self.original_suffix in IMAGE_SUFFIXES:
+            self._pdf_path = None
+            with fitz.open(self.path) as raster:
+                self._doc = fitz.open(stream=raster.convert_to_pdf(), filetype='pdf')
+        else:
+            self._pdf_path = self._ensure_pdf()
+            self._doc = fitz.open(str(self._pdf_path))
         self.file_hash = self._hash(self.path)
         logger.info("文档打开: %s（%d 页）", self.path.name, self.page_count)
 
@@ -52,17 +59,25 @@ class Document:
     def page_count(self) -> int:
         return self._doc.page_count
 
+    def rendered_pdf_snapshot(self) -> Optional[bytes]:
+        """Freeze the same page geometry that the workbench uses for this DOCX."""
+        return self._pdf_path.read_bytes() if self.original_suffix == ".docx" else None
+
     def page_size(self, page_no: int) -> tuple[float, float]:
         """页面尺寸（page pt）。page_no 1-based。"""
         rect = self._doc[page_no - 1].rect
         return rect.width, rect.height
+
+    def display_rect(self, page_no: int, rect: tuple) -> tuple:
+        """Map an unrotated PDF text rectangle to the rendered page (in points)."""
+        return tuple(fitz.Rect(rect) * self._doc[page_no - 1].rotation_matrix)
 
     def _ensure_pdf(self) -> Path:
         if self.original_suffix == ".pdf":
             return self.path
         if self.original_suffix == ".docx":
             return self._docx_to_pdf(self.path)
-        raise InputError(f"不支持的文档类型: {self.original_suffix}（支持 PDF / DOCX）")
+        raise InputError(f"不支持的文档类型: {self.original_suffix}（支持 PDF、DOCX 和表格图片）")
 
     @staticmethod
     def _docx_to_pdf(docx_path: Path) -> Path:
@@ -129,6 +144,7 @@ class Document:
         if not query.strip():
             return results
         for page_index in range(self.page_count):
+            progress_checkpoint()
             for rect in self._doc[page_index].search_for(query):
                 results.append(SearchResult(
                     page=page_index + 1,

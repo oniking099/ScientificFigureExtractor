@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -186,6 +188,23 @@ def test_release_pack_excludes(tmp_path):
     assert "ScientificFigureExtractor/app/m.py" in names
 
 
+def test_publish_rejects_zip_without_scientific_evidence(tmp_path, monkeypatch):
+    from scripts import release_pack
+
+    archive = tmp_path / 'SFE-full-v1.zip'
+    _make_zip(archive, {'ScientificFigureExtractor/ScientificFigureExtractor.exe': b'untested'})
+    manifest = tmp_path / 'release-manifest.json'
+    manifest.write_text(json.dumps({'tag': 'v1', 'zip_name': archive.name,
+                                    'size_bytes': archive.stat().st_size, 'sha256': ig.sha256_of(archive)}))
+
+    def external_call(*args, **kwargs):
+        pytest.fail('未核验的 ZIP 进入了外部发布步骤')
+
+    monkeypatch.setattr(release_pack.subprocess, 'run', external_call)
+    with pytest.raises(ValueError, match='回归|核验'):
+        release_pack.publish('v1', archive, manifest)
+
+
 def test_manifest_schema(tmp_path):
     """manifest 字段齐备（安装器消费契约）。"""
     from scripts import release_pack as rp
@@ -197,3 +216,118 @@ def test_manifest_schema(tmp_path):
     loaded = json.loads(path.read_text(encoding="utf-8"))
     assert ig.ZIP_NAME_RE.match(loaded["zip_name"])
     assert len(loaded["sha256"]) == 64
+
+
+def test_offline_upgrade_preserves_projects_in_selected_directory(tmp_path, monkeypatch):
+    from hashlib import sha256
+
+    from launcher import offline_installer, register_sfeproj
+
+    # This test exercises file/registry rollback with a synthetic four-byte program.
+    monkeypatch.setattr(offline_installer, "verify_stamp", lambda exe: {"passed": exe.is_file()})
+    monkeypatch.setattr(offline_installer, "_desktop_directory", lambda: tmp_path)
+    chosen = tmp_path / "研究 项目"
+    chosen.mkdir()
+    unrelated = chosen / "用户原件.sfeproj"
+    unrelated.write_bytes(b"original")
+    payload = tmp_path / "payload.zip"
+    manifest = tmp_path / "payload.json"
+
+    def package(files):
+        _make_zip(payload, files)
+        manifest.write_text(json.dumps({
+            "build_id": "candidate", "sha256": sha256(payload.read_bytes()).hexdigest(),
+            "pixel_regression": {"passed": True},
+            "size_bytes": payload.stat().st_size, "unpacked_bytes": sum(map(len, files.values())),
+        }), encoding="utf-8")
+
+    files = {"ScientificFigureExtractor.exe": b"demo", "SFE-V4-uninstall.exe": b"uninstaller", "config/default.yaml": b"defaults",
+             "build-info.json": b'{"build_id":"candidate"}'}
+    for role in ("det", "rec", "cls"):
+        for name in ("inference.pdmodel", "inference.pdiparams", "inference.pdiparams.info"):
+            files[f"ocr-models/{role}/{name}"] = b"fixture"
+    package(files)
+    first = offline_installer.install_payload(payload, manifest, chosen)
+    receipt = first.parent.parent / offline_installer.RECEIPT
+    previous = receipt.read_bytes()
+    (first.parent / "config/user.yaml").write_bytes(b"llm: {}")
+    (first.parent / "tasks").mkdir()
+    (first.parent / "tasks/工程8.sfeproj").write_bytes(b"saved")
+    assert offline_installer.install_payload(payload, manifest, chosen) == first
+    assert list(receipt.parent.glob("release-*")) == [first.parent]
+    other = tmp_path / "新的位置"
+    other.mkdir()
+    moved = offline_installer._stage_payload(payload, manifest, other, lambda _: None,
+                                            last_location=chosen)
+    assert (moved.exe.parent / "config/user.yaml").read_bytes() == b"llm: {}"
+    assert (moved.exe.parent / "tasks/工程8.sfeproj").read_bytes() == b"saved"
+
+    package({**files, "../用户原件.sfeproj": b"corrupt"})
+    with pytest.raises(ValueError, match="非法路径"):
+        offline_installer.install_payload(payload, manifest, chosen)
+    assert receipt.read_bytes() == previous
+
+    package(files)
+    first.write_bytes(b"oops")  # Same size as "demo", but the program needs repair.
+    staged = offline_installer._stage_payload(payload, manifest, chosen, lambda _: None)
+    assert receipt.read_bytes() == previous
+
+    def denied(exe, **kwargs):
+        raise PermissionError(exe)
+
+    monkeypatch.setattr(register_sfeproj, "register_sfeproj_association", denied)
+    with pytest.raises(PermissionError):
+        offline_installer._activate_shell(staged, False)
+    assert receipt.read_bytes() == previous
+    called = []
+    monkeypatch.setattr(register_sfeproj, "register_sfeproj_association", lambda exe, **kwargs: called.append(exe))
+    offline_installer._activate_shell(staged, False)
+    repaired = staged.exe
+    assert called == [str(repaired)] and json.loads(receipt.read_bytes())["release"] == repaired.parent.name
+    assert repaired != first and repaired.is_file() and first.is_file()
+    for directory in (first.parent, repaired.parent):
+        assert (directory / "tasks/工程8.sfeproj").read_bytes() == b"saved"
+        assert (directory / "config/user.yaml").read_bytes() == b"llm: {}"
+    assert unrelated.read_bytes() == b"original"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Requires Windows Shell shortcuts")
+def test_offline_shortcut_opt_out(tmp_path, monkeypatch):
+    import tempfile
+
+    from launcher import offline_installer as installer
+
+    desktop = tmp_path / "临时 桌面"
+    desktop.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(installer, "_desktop_directory", lambda: desktop)
+    old = tmp_path / "旧 版本" / installer.EXE
+    new = tmp_path / "新 版本" / installer.EXE
+    for exe in (old, new):
+        exe.parent.mkdir()
+        exe.touch()
+    link = desktop / "科研图表提取 V5.lnk"
+    with installer._desktop_shortcut(old, True):
+        pass
+    previous = link.read_bytes()
+    with pytest.raises(PermissionError, match="registration failed"):
+        with installer._desktop_shortcut(new, False):
+            assert not link.exists()
+            raise PermissionError("registration failed")
+    assert link.read_bytes() == previous
+
+    with installer._desktop_shortcut(new, False):
+        pass
+    assert not link.exists()
+
+    # Another program or the user can own a link with the same display name.
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-Command",
+                    "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:TEST_LINK);"
+                    "$s.TargetPath=$env:TEST_TARGET; $s.Save()"],
+                   env={**os.environ, "TEST_LINK": str(link), "TEST_TARGET": str(old)}, check=True,
+                   creationflags=subprocess.CREATE_NO_WINDOW)
+    personal = link.read_bytes()
+    with installer._desktop_shortcut(new, False):
+        assert link.read_bytes() == personal
+    assert link.read_bytes() == personal

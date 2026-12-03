@@ -20,6 +20,7 @@ class LLMSettingsDialog(QDialog):
     def __init__(self, config_manager, parent=None) -> None:
         super().__init__(parent)
         self._config = config_manager
+        self.saved_change = None
         self.setWindowTitle("LLM 语义解析设置")
         self.setMinimumWidth(560)
         self._build_ui()
@@ -79,6 +80,10 @@ class LLMSettingsDialog(QDialog):
         form.addRow("HTTP 代理：", self.proxy_edit)
 
         self.enabled_check = QCheckBox("启用 LLM 语义解析（可选功能，关闭不影响基础识别）")
+        if getattr(self._config, "personal_models_always_on", False):
+            self.enabled_check.setText("个人版 LLM / VLM 常开")
+            self.enabled_check.setEnabled(False)
+            intro.setText("个人版已内置模型连接。更换 API Key 后点保存，将立即用于文本和视觉任务。")
         form.addRow("", self.enabled_check)
 
         layout.addLayout(form)
@@ -130,9 +135,12 @@ class LLMSettingsDialog(QDialog):
     def _load_current(self) -> None:
         current_url = self._config.get("llm.base_url", "")
         current_model = self._config.get("llm.model", "")
-        self.api_key_edit.setText(self._config.get("llm.api_key", ""))
         self.proxy_edit.setText(self._config.get("llm.proxy", ""))
         self.enabled_check.setChecked(bool(self._config.get("llm.enabled", False)))
+        self.verify_enabled_check.setChecked(bool(self._config.get("llm_verify.enabled", False)))
+        self.verify_base_url_edit.setText(self._config.get("llm_verify.base_url", ""))
+        self.verify_model_edit.setText(self._config.get("llm_verify.model", ""))
+        self.verify_api_key_edit.setText(self._config.get("llm_verify.api_key", ""))
         # 反选厂商：按 base_url 匹配预设
         matched = False
         for key, provider in PROVIDERS.items():
@@ -142,14 +150,28 @@ class LLMSettingsDialog(QDialog):
                 )
                 matched = True
                 break
-        if not matched and current_url:
-            self.provider_combo.setCurrentIndex(
-                [k for k, _ in provider_labels()].index("custom")
-            )
-            self.base_url_edit.setText(current_url)
-            self.model_combo.setCurrentText(current_model)
-        if current_model:
-            self.model_combo.setCurrentText(current_model)
+        if not matched:
+            key = "custom" if current_url else self._config.get("llm.provider", "openai")
+            self.provider_combo.setCurrentIndex(max(0, self.provider_combo.findData(key)))
+        self.base_url_edit.setText(current_url)
+        self.model_combo.setCurrentText(current_model)
+        self.api_key_edit.setText(self._config.get("llm.api_key", ""))
+        self._initial_fields = self._settings_values()
+
+    def _settings_values(self):
+        config = self._collect_config()
+        verify = {
+            "enabled": self.verify_enabled_check.isChecked(),
+            "base_url": self.verify_base_url_edit.text().strip() or config["base_url"],
+            "api_key": self.verify_api_key_edit.text().strip() or config["api_key"],
+            "model": self.verify_model_edit.text().strip(),
+        }
+        return {"llm": config, "llm_verify": verify}
+
+    def reload_after_project_undo(self, window):
+        self._load_current()
+        self.test_status.clear()
+        return True
 
     def _on_provider_changed(self) -> None:
         key = self.provider_combo.currentData()
@@ -238,30 +260,32 @@ class LLMSettingsDialog(QDialog):
         self.btn_test.setEnabled(True)
 
     def _on_save(self) -> None:
-        config = self._collect_config()
+        sections = self._settings_values()
+        if sections == self._initial_fields:
+            self.accept()
+            return
+        config = sections["llm"]
         if config["enabled"]:
             if not config["base_url"] or not config["model"]:
                 self.test_status.setText("启用前需填写接口地址与模型")
                 self.test_status.setStyleSheet("color: #b00020")
                 return
             provider = PROVIDERS[config["provider"]]
-            if provider.needs_key and not config["api_key"]:
+            can_use_default = getattr(self._config, "has_personal_key_for", None)
+            if provider.needs_key and not config["api_key"] and not (can_use_default and can_use_default(config)):
                 self.test_status.setText("启用前需填写 API Key")
                 self.test_status.setStyleSheet("color: #b00020")
                 return
-        self._config.save_user_section("llm", config)
-        # 【Phase3】验证模型组（留空字段继承主配置，保存时落实际值）
-        verify = {
-            "enabled": self.verify_enabled_check.isChecked(),
-            "base_url": self.verify_base_url_edit.text().strip()
-            or config["base_url"],
-            "api_key": self.verify_api_key_edit.text().strip()
-            or config["api_key"],
-            "model": self.verify_model_edit.text().strip(),
-        }
+        verify = sections["llm_verify"]
         if verify["enabled"] and not verify["model"]:
             self.test_status.setText("启用验证模型前需填写验证模型名")
             self.test_status.setStyleSheet("color: #b00020")
             return
-        self._config.save_user_section("llm_verify", verify)
+        try:
+            before = self._config.user_sections(sections)
+            self._config.save_user_sections(sections)
+        except (OSError, ValueError):
+            self.test_status.setText("未能保存本机设置，请检查配置文件和写入权限。")
+            return
+        self.saved_change = before, sections
         self.accept()

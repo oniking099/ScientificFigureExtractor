@@ -1,0 +1,493 @@
+{
+  "source_pdf_sha256": "8db48c328e0666ee96c229419646e51cfffd7fb92e58f0f21a29362a1d90829d",
+  "render_sha256": "0a8f5781a8f6468362a10ead6c4f30cc696848c522f61543754493e7517d8f0b",
+  "rendered_shape": [
+    1208,
+    1536,
+    3
+  ],
+  "source_annotation_sha256": "a9f1da79fa96382dd0bda82e9b6c5fea00d3bc737d29055fe1405a06998ed351",
+  "provenance": {
+    "reference": "Fig. 2, printed page 272, embedded PDF page 5, object 103",
+    "doi": "10.1016/j.envpol.2017.06.044",
+    "method": [
+      "第一步从包内 PDF 直接提取整幅 Fig. 2 印刷图像，目视识别上排两幅图的图例、每组处理和各标记。",
+      "第二步按工程保存的 PDF 裁剪框从原件重渲染至 300 dpi。用标尺刻度短横线的墨迹中心拟合各自纵轴。每一标记先在原图目视定位，再在该位置小窗按实心圆边界或空心圆环对称性细化。端帽按原图放大后可独立辨识的横线读数。",
+      "第三步与工程记录逐一对照。小数位供复算，按印刷图估读的圆心和独立清晰端帽约有 1–2 像素定位误差，折合 A 约 0.03–0.06、B 约 0.002–0.003。作者实验原始数值不在本证据内。",
+      "空端点表示端帽重叠或分辨不足，既不当作零，也未按另一侧对称补值。打印图原有偏斜、端帽宽度与标记遮挡可造成两侧可读幅值的小差异。"
+    ],
+    "coordinates": {
+      "原点": "整幅框选分析图左上，X 向右、Y 向下。两幅子图共用整框像素坐标，各用自己的纵轴。",
+      "PDF裁剪框_pt": [
+        92.8125,
+        419.625,
+        461.25,
+        709.3125
+      ],
+      "分析DPI": 300,
+      "分析图尺寸_px": [
+        1536,
+        1208
+      ],
+      "文档页至整框像素": [
+        "x_px=(x_pt−92.8125)×300/72",
+        "y_px=(y_pt−419.625)×300/72"
+      ],
+      "嵌入图像尺寸_px": [
+        1418,
+        1211
+      ],
+      "嵌入图像整页位置_pt": [
+        122.797,
+        427.91797,
+        463.09,
+        718.35596
+      ],
+      "亚像素说明": "坐标以 PDF 图框实际渲染像素量取。PDF 裁剪在栅格边界取整，与理论连续坐标相差可小于一像素。"
+    }
+  },
+  "center_tolerance_px": 3,
+  "endpoint_tolerance_px": 3,
+  "value_tolerance_px": 2,
+  "error_tolerance_px": 4,
+  "axes": {
+    "A": {
+      "metric": "Asat",
+      "source_unit": "μmol·m⁻²·s⁻¹",
+      "excel_unit": "umol.m-2.s-1",
+      "to_excel": 1,
+      "ticks": [
+        [
+          111.788,
+          20
+        ],
+        [
+          249.234,
+          16
+        ],
+        [
+          386.756,
+          12
+        ],
+        [
+          524.318,
+          8
+        ]
+      ]
+    },
+    "B": {
+      "metric": "gs",
+      "source_unit": "mol·m⁻²·s⁻¹",
+      "excel_unit": "umol.m-2.s-1",
+      "to_excel": 1000000,
+      "ticks": [
+        [
+          104.137,
+          0.8
+        ],
+        [
+          226.809,
+          0.6
+        ],
+        [
+          348.185,
+          0.4
+        ],
+        [
+          471.031,
+          0.2
+        ],
+        [
+          593.592,
+          0
+        ]
+      ]
+    }
+  },
+  "objects": [
+    {
+      "panel": "A",
+      "age": "YL",
+      "ozone": "CF",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        290.48,
+        140.81
+      ],
+      "ends": {
+        "upper": 122.78,
+        "lower": 161.56
+      },
+      "endpoint_note": "上端帽与显著性字母 a 下缘相接，可见横线。"
+    },
+    {
+      "panel": "A",
+      "age": "YL",
+      "ozone": "CF",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        290.44,
+        208.9
+      ],
+      "ends": {
+        "upper": null,
+        "lower": 280.55
+      },
+      "endpoint_note": "该标记的上端帽无法与相邻 WW 实心标记区分。"
+    },
+    {
+      "panel": "A",
+      "age": "YL",
+      "ozone": "NF",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        386.96,
+        189.08
+      ],
+      "ends": {
+        "upper": 148.74,
+        "lower": 229.54
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "A",
+      "age": "YL",
+      "ozone": "NF",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        387.0,
+        272.01
+      ],
+      "ends": {
+        "upper": 198.29,
+        "lower": 346.81
+      },
+      "endpoint_note": "上端横线触及相邻 WW 实心圆的下缘。"
+    },
+    {
+      "panel": "A",
+      "age": "YL",
+      "ozone": "E-O₃",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        483.56,
+        244.8
+      ],
+      "ends": {
+        "upper": 214.69,
+        "lower": 275.05
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "A",
+      "age": "YL",
+      "ozone": "E-O₃",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        483.53,
+        292.88
+      ],
+      "ends": {
+        "upper": 284.04,
+        "lower": 303.53
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "A",
+      "age": "OL",
+      "ozone": "CF",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        580.12,
+        320.28
+      ],
+      "ends": {
+        "upper": null,
+        "lower": 340.82
+      },
+      "endpoint_note": "上端区域与 RW 上端重叠，不能分别量取。下端横线穿过 RW 空心圆。"
+    },
+    {
+      "panel": "A",
+      "age": "OL",
+      "ozone": "CF",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        580.11,
+        340.21
+      ],
+      "ends": {
+        "upper": null,
+        "lower": 378.06
+      },
+      "endpoint_note": "上端区域与 WW 上端重叠，不能分别量取。"
+    },
+    {
+      "panel": "A",
+      "age": "OL",
+      "ozone": "NF",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        676.7,
+        360.25
+      ],
+      "ends": {
+        "upper": 346.82,
+        "lower": null
+      },
+      "endpoint_note": "下端区域与 RW 上端重叠，不能分别量取。"
+    },
+    {
+      "panel": "A",
+      "age": "OL",
+      "ozone": "NF",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        676.56,
+        386.12
+      ],
+      "ends": {
+        "upper": null,
+        "lower": 399.62
+      },
+      "endpoint_note": "上端区域与 WW 下端重叠，不能分别量取。"
+    },
+    {
+      "panel": "A",
+      "age": "OL",
+      "ozone": "E-O₃",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        773.23,
+        513.71
+      ],
+      "ends": {
+        "upper": 476.05,
+        "lower": 554.0
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "A",
+      "age": "OL",
+      "ozone": "E-O₃",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        773.19,
+        394.81
+      ],
+      "ends": {
+        "upper": 357.29,
+        "lower": 433.93
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "B",
+      "age": "YL",
+      "ozone": "CF",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        869.73,
+        273.37
+      ],
+      "ends": {
+        "upper": 220.7,
+        "lower": 325.97
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "B",
+      "age": "YL",
+      "ozone": "CF",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        869.78,
+        406.07
+      ],
+      "ends": {
+        "upper": 395.54,
+        "lower": 416.51
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "B",
+      "age": "YL",
+      "ozone": "NF",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        966.36,
+        295.56
+      ],
+      "ends": {
+        "upper": 245.7,
+        "lower": 345.63
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "B",
+      "age": "YL",
+      "ozone": "NF",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        966.32,
+        414.69
+      ],
+      "ends": {
+        "upper": 386.76,
+        "lower": 445.02
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "B",
+      "age": "YL",
+      "ozone": "E-O₃",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        1062.9,
+        337.67
+      ],
+      "ends": {
+        "upper": null,
+        "lower": null
+      },
+      "endpoint_note": "圆外无可单独分辨的端帽；误差大小无法独立读出。"
+    },
+    {
+      "panel": "B",
+      "age": "YL",
+      "ozone": "E-O₃",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        1062.9,
+        430.74
+      ],
+      "ends": {
+        "upper": 378.07,
+        "lower": 483.74
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "B",
+      "age": "OL",
+      "ozone": "CF",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        1159.39,
+        312.95
+      ],
+      "ends": {
+        "upper": 266.54,
+        "lower": 360.87
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "B",
+      "age": "OL",
+      "ozone": "CF",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        1159.42,
+        428.31
+      ],
+      "ends": {
+        "upper": 399.61,
+        "lower": 458.57
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "B",
+      "age": "OL",
+      "ozone": "NF",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        1255.97,
+        339.01
+      ],
+      "ends": {
+        "upper": 327.28,
+        "lower": 353.38
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "B",
+      "age": "OL",
+      "ozone": "NF",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        1255.99,
+        445.59
+      ],
+      "ends": {
+        "upper": 421.25,
+        "lower": 471.01
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "B",
+      "age": "OL",
+      "ozone": "E-O₃",
+      "water": "WW",
+      "shape": "实心圆、实线",
+      "center": [
+        1352.52,
+        342.7
+      ],
+      "ends": {
+        "upper": 294.95,
+        "lower": 392.95
+      },
+      "endpoint_note": "上下横向端帽可读。"
+    },
+    {
+      "panel": "B",
+      "age": "OL",
+      "ozone": "E-O₃",
+      "water": "RW",
+      "shape": "空心圆、虚线",
+      "center": [
+        1352.52,
+        445.75
+      ],
+      "ends": {
+        "upper": 438.02,
+        "lower": 454.77
+      },
+      "endpoint_note": "两道端帽横线靠近空心圆的上下边缘。"
+    }
+  ]
+}

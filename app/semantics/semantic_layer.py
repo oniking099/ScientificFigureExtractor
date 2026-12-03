@@ -124,7 +124,10 @@ def run_semantic_task(name: str, payload: dict, llm_config: Optional[dict],
             else:
                 t0 = time.monotonic()
                 try:
+                    from app.core.task_feedback import TaskCancelled, check_stop
+                    check_stop()
                     data = task["fn"](resolver, payload)
+                    check_stop()
                     ms = int((time.monotonic() - t0) * 1000)
                     if not isinstance(data, dict):
                         res = SemanticResult(ok=False, error="输出非对象", task=name,
@@ -138,6 +141,8 @@ def run_semantic_task(name: str, payload: dict, llm_config: Optional[dict],
                     else:
                         res = SemanticResult(ok=True, data=data, task=name,
                                              model=_resolver_model(resolver), latency_ms=ms)
+                except TaskCancelled:
+                    raise
                 except Exception as exc:
                     ms = int((time.monotonic() - t0) * 1000)
                     res = SemanticResult(ok=False, error=f"{type(exc).__name__}: {exc}",

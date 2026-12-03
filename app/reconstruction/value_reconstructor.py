@@ -30,10 +30,10 @@ class ValueReconstructor:
             if ctx.x_model.axis_type == "category":
                 x_text = ctx.x_model.category_label(mapped.x)
             elif ctx.x_model.axis_type == "datetime":
-                from datetime import datetime
+                from ..utils.dates import date_from_seconds
 
                 x_value = float(mapped.x)
-                x_text = datetime.fromtimestamp(x_value).strftime("%Y-%m-%d")
+                x_text = date_from_seconds(x_value).strftime("%Y-%m-%d")
             else:
                 x_value = float(mapped.x)
 

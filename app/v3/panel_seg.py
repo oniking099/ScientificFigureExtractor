@@ -27,7 +27,7 @@ class SegResult:
     evidence_log: list[str]
 
 
-def independent_xy_frames(image: np.ndarray, items) -> list[BBox]:
+def independent_xy_frames(image: np.ndarray, items, *, include_single=False) -> list[BBox]:
     """Separate L-shaped axes, each supported by its own X row and numeric Y column.
 
     A connected baseline, a bar/error stem, and a legend without ticks cannot
@@ -44,6 +44,33 @@ def independent_xy_frames(image: np.ndarray, items) -> list[BBox]:
     vertical = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((max(1, round(.18*h)), 1), np.uint8))
     hs = cv2.connectedComponentsWithStats(horizontal, 8)[2][1:]
     vs = cv2.connectedComponentsWithStats(vertical, 8)[2][1:]
+    # Stacked plots sometimes print X labels only below the last frame.
+    # Require all four borders and a separate, repeated numeric Y scale.
+    closed = []
+    for x, y, sw, sh, _ in vs:
+        if sw > .012*w:
+            continue
+        edges = [(hy, hx + hw) for hx, hy, hw, hh, _ in hs
+                 if abs(hx-x) <= .025*w and hh <= .015*h]
+        for top, right in edges:
+            if abs(top-y) > .015*h:
+                continue
+            for bottom, end in edges:
+                if abs(bottom-y-sh) > .025*h or abs(right-end) > .015*w or bottom-top < .18*h:
+                    continue
+                if not any(abs(vx-end) <= .015*w and abs(vy-top) <= .015*h
+                           and -.005*h <= vy+vh-bottom <= .025*h and vw <= .012*w for vx,vy,vw,vh,_ in vs):
+                    continue
+                values = {i.text.strip() for i in items if x-.12*w <= i.bbox.x2 <= x+.004*w
+                          and top <= i.bbox.center.y <= bottom+.01*h
+                          and re.fullmatch(r"[+−-]?\d+(?:[.,]\d+)?", i.text.strip())}
+                if len(values) >= 2:
+                    closed.append((BBox(float(x),float(top),float(end),float(bottom)),values))
+    closed.sort(key=lambda pair: pair[0].y1)
+    if len(closed) >= 2 and all(
+            a.y2 < b.y1 and abs(a.x1-b.x1) < .02*w and abs(a.x2-b.x2) < .02*w
+            and len(va & vb) >= 2 for (a,va),(b,vb) in zip(closed, closed[1:])):
+        return [box for box,_ in closed]
     frames = []
     for x, y, width, height, _ in hs:
         if height > .015*h:
@@ -65,6 +92,8 @@ def independent_xy_frames(image: np.ndarray, items) -> list[BBox]:
                 or max(i.bbox.center.y for i in ys)-min(i.bbox.center.y for i in ys) < .2*(bottom-top)):
             continue
         frames.append(BBox(float(left),float(top),float(right),float(bottom)))
+    if len(frames) == 1 and include_single:
+        return frames
     if len(frames) < 2:
         return []
     columns = sorted(frames, key=lambda box: box.x1)

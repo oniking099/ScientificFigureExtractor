@@ -11,17 +11,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QPixmap
+from app.gui.widgets.chart_image_view import FittedPixmapLabel
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
-    QMessageBox, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QMessageBox, QPushButton, QSplitter, QTableWidgetItem, QVBoxLayout,
     QWidget,
 )
 
 from app.io.exporter import export_all
-from app.models.schemas import DataRecord
-from app.review.correction_model import ReviewSession
+from app.review.correction_model import ReviewSession, review_decimal_text
+from app.gui.widgets.editable_table import EditableTable
+from copy import deepcopy
 
 EDITABLE_COLUMNS = {
     "series": "系列", "x_value": "X 值", "y_value": "Y 值", "error": "误差",
@@ -57,9 +59,7 @@ class ReviewWindow(QWidget):
         self.view_mode.addItems(["原图（区域框）", "原图"])
         self.view_mode.currentIndexChanged.connect(self._refresh_image)
         left_layout.addWidget(self.view_mode)
-        self.image_label = QLabel()
-        self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.image_label.setMinimumSize(560, 620)
+        self.image_label = FittedPixmapLabel()
         left_layout.addWidget(self.image_label, stretch=1)
         splitter.addWidget(left)
 
@@ -85,9 +85,13 @@ class ReviewWindow(QWidget):
         toolbar.addStretch(1)
         right_layout.addLayout(toolbar)
 
-        self.columns = list(READONLY_COLUMNS.items()) + list(EDITABLE_COLUMNS.items())
-        self.table = QTableWidget(0, len(self.columns))
-        self.table.setHorizontalHeaderLabels([name for _key, name in self.columns])
+        self.columns = []
+        self.table = EditableTable(0, 0, fill_writer=self._edit_cells)
+        self.table.set_structure_delete_handler(self._delete_sections)
+        self.table.set_structure_history(self._structure_snapshot, self._restore_structure)
+        self.table.set_decimal_action(lambda: self.table._with_local_history(self._format_selected_decimals))
+        self.table.horizontalHeader().setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.horizontalHeader().customContextMenuRequested.connect(self.table.clear_column_menu)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.itemChanged.connect(self._on_item_changed)
         right_layout.addWidget(self.table, stretch=1)
@@ -102,16 +106,25 @@ class ReviewWindow(QWidget):
         self.table.blockSignals(True)
         self.table.setRowCount(0)
         low = set(self._session.low_confidence_indices())
-        for index, record in enumerate(self._session.records):
-            if self.only_low_conf.isChecked() and index not in low:
+        rows = [(i, r) for i, r in enumerate([*self._session.records, *self._session.added_records])
+                if i not in self._session.deleted_indices and (not self.only_low_conf.isChecked() or i in low)]
+        self.columns = review_columns(self._session, [r for _,r in rows])
+        self.table.setColumnCount(len(self.columns))
+        self.table.setHorizontalHeaderLabels([name for _, name in self.columns])
+        self._visible_indices = []
+        for index, record in rows:
+            if not any(record.get(k) is not None and str(record[k]).strip() for k, _ in self.columns):
                 continue
-            if index in self._session.deleted_indices:
-                continue
+            self._visible_indices.append(index)
             row = self.table.rowCount()
             self.table.insertRow(row)
             for col, (key, _name) in enumerate(self.columns):
                 value = record.get(key, "")
-                item = QTableWidgetItem(str(value))
+                item = QTableWidgetItem('' if value is None else str(value))
+                if key in self._session.decimal_cells.get(str(index), ()):
+                    rounded = review_decimal_text(record, key)
+                    if rounded is not None:
+                        item.setText(rounded)
                 item.setData(Qt.ItemDataRole.UserRole, (index, key))
                 if key not in EDITABLE_COLUMNS:
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -141,52 +154,80 @@ class ReviewWindow(QWidget):
         # 简单轮播第一张（多图任务可在表格按页筛选，Phase 15 增强）
         pixmap = QPixmap(str(images[0]))
         if not pixmap.isNull():
-            self.image_label.setPixmap(
-                pixmap.scaled(
-                    self.image_label.size(), Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-            )
+            self.image_label.setPixmap(pixmap)
 
     # ------------------------------------------------------------------ 编辑
+
+    def _format_selected_decimals(self):
+        with QSignalBlocker(self.table):
+            for pos in self.table.selectedIndexes():
+                if self.table.isRowHidden(pos.row()) or self.table.isColumnHidden(pos.column()):
+                    continue
+                item = self.table.item(pos.row(), pos.column())
+                index, key = item.data(Qt.UserRole)
+                rounded = review_decimal_text(self._session.row(index), key)
+                if rounded is not None:
+                    fields = self._session.decimal_cells.setdefault(str(index), [])
+                    if key not in fields:
+                        fields.append(key)
+                    item.setText(rounded)
 
     def _on_item_changed(self, item) -> None:
         if self.table.signalsBlocked():
             return
-        payload = item.data(Qt.ItemDataRole.UserRole)
-        if not payload:
+        self._edit_cells([(item.row(), item.column(), item.text())])
+
+    def _edit_cells(self, changes):
+        updates = []
+        for row, col, text in changes:
+            item = self.table.item(row, col)
+            payload = item.data(Qt.UserRole) if item is not None else None
+            if not payload or payload[1] not in EDITABLE_COLUMNS:
+                continue
+            index, key = payload
+            value = text.strip()
+            if key in ("x_value", "y_value", "error"):
+                try:
+                    value = float(value)
+                except ValueError:
+                    QMessageBox.warning(self, "无效数值", f"{key} 需要数值：{text}")
+                    self._reload_table()
+                    return
+            updates.append((index, key, value))
+        if not updates:
             return
-        index, key = payload
-        if key not in EDITABLE_COLUMNS:
-            return
-        new_value = item.text().strip()
-        # 数值列转换
-        if key in ("x_value", "y_value", "error"):
-            try:
-                new_value = float(new_value)
-            except ValueError:
-                QMessageBox.warning(self, "无效数值", f"{key} 需要数值：{item.text()}")
-                self._reload_table()
-                return
-        reason, ok = QInputDialog_text(self, "修正理由", f"修改 {key} 的理由：")
-        if not ok or not reason.strip():
-            self._reload_table()  # 无理由不修改（第三十七节）
-            return
-        self._session.edit(index, key, new_value, reason.strip())
+        label = f"修改 {updates[0][1]} 的理由：" if len(updates) == 1 else f"填充 {len(updates)} 个单元格的理由："
+        reason, ok = QInputDialog_text(self, "修正理由", label)
+        if ok and reason.strip():
+            for index, key, value in updates:
+                self._session.edit(index, key, value, reason.strip())
         self._reload_table()
 
     def _delete_selected(self) -> None:
-        selected = self.table.selectedItems()
-        if not selected:
+        rows = {i.row() for i in self.table.selectedIndexes()}
+        if rows:
+            self.table.delete_structure('row', sorted(rows))
+
+    def _structure_snapshot(self):
+        s = self._session
+        return deepcopy((s.records, s.added_records, s.deleted_indices, s.deleted_columns, s.corrections, s.decimal_cells))
+
+    def _restore_structure(self, saved):
+        s = self._session
+        s.records, s.added_records, s.deleted_indices, s.deleted_columns, s.corrections, s.decimal_cells = deepcopy(saved)
+        self._reload_table()
+        self._refresh_image()
+
+    def _delete_sections(self, kind, indices):
+        if kind == 'column':
+            self._session.delete_columns([self.columns[i][0] for i in indices])
+            self._reload_table()
             return
-        payload = selected[0].data(Qt.ItemDataRole.UserRole)
-        if not payload:
-            return
-        index = payload[0]
-        reason, ok = QInputDialog_text(self, "删除理由", "删除该数据点的理由：")
+        reason, ok = QInputDialog_text(self, "删除理由", "删除所选数据行的理由：")
         if not ok or not reason.strip():
             return
-        self._session.delete(index, reason.strip())
+        for i in indices:
+            self._session.delete(self._visible_indices[i], reason.strip())
         self._reload_table()
         self._refresh_image()
 
@@ -262,17 +303,21 @@ class ReviewWindow(QWidget):
         directory = QFileDialog.getExistingDirectory(self, "选择导出目录")
         if not directory:
             return
-        records = []
-        for data in self._session.effective_records():
-            records.append(DataRecord.from_dict(data))
+        records = self._session.export_records(self._visible_indices)
         tables = []
         if self._session.source_path:
             final = json.loads(self._session.source_path.read_text(encoding="utf-8"))
             tables = final.get("tables", [])
-        paths = export_all(records, tables, Path(directory), base_name="reviewed_results")
+        paths = export_all(records, tables, Path(directory), base_name="reviewed_results", columns=dict(self.columns))
         QMessageBox.information(
             self, "导出完成", "\n".join(f"{k}: {v}" for k, v in paths.items())
         )
+
+
+def review_columns(session, rows):
+    return [(key, name) for key, name in (*READONLY_COLUMNS.items(), *EDITABLE_COLUMNS.items())
+            if key not in session.deleted_columns
+            and any(r.get(key) is not None and str(r[key]).strip() for r in rows)]
 
 
 def QInputDialog_text(parent, title, label):

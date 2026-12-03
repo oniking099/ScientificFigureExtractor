@@ -118,6 +118,21 @@ class ExtractionTarget:
     # 【批2·项5】本表已合并进 continue_table_from 指向的主表——导出跳过
     merged_into: str = ""
     created_at: float = field(default_factory=time.time)
+    empty_table_rows: int = 0              # 删除最后一列后保留原表行数
+    classified_multi_panel: bool = False
+    # The editable observation table is independent of the printed-cell evidence.
+    table_output: dict = field(default_factory=dict)
+
+    def remove_panel(self, panel):
+        self.panels.remove(panel)
+        self.selected_panel_ids = [pid for pid in self.selected_panel_ids if pid != panel.panel_id]
+        if self.figure_schema:
+            schema = self.figure_schema
+            schema.scoped_metadata.pop(panel.panel_id, None)
+            schema.metrics = [m for m in schema.metrics if m.get("panel_id") != panel.panel_id]
+            for factor in schema.experiment_factors:
+                for key in ("panel_id_map", "series_id_map"):
+                    factor.get(key, {}).pop(panel.panel_id, None)
 
     def to_dict(self) -> dict:
         return {
@@ -141,7 +156,10 @@ class ExtractionTarget:
             "figure_schema": self.figure_schema.to_dict() if self.figure_schema else None,
             "table_cells": self.table_cells,
             "table_header_rows": self.table_header_rows,
+            **({"table_output": deepcopy(self.table_output)} if self.table_output else {}),
+            **({"empty_table_rows": self.empty_table_rows} if self.empty_table_rows else {}),
             "no_split": self.no_split,
+            **({"classified_multi_panel": True} if self.classified_multi_panel else {}),
             "semantic_report": self.semantic_report,
             **({"semantic_attachments": deepcopy(self.semantic_attachments)}
                if self.semantic_attachments else {}),
@@ -177,8 +195,11 @@ class ExtractionTarget:
             caption=data.get("caption", ""), chart_type=data.get("chart_type", "unknown"),
             figure_no=data.get("figure_no", ""),
             table_cells=data.get("table_cells", []),
+            table_output=deepcopy(data.get("table_output") or {}),
+            empty_table_rows=data.get("empty_table_rows", 0),
             table_header_rows=data.get("table_header_rows", 1),
             no_split=bool(data.get("no_split", False)),
+            classified_multi_panel=data.get("classified_multi_panel") is True,
             semantic_report=data.get("semantic_report"),
             semantic_attachments=deepcopy(data.get("semantic_attachments") or []),
             non_metric_series=list(data.get("non_metric_series") or []),
@@ -220,6 +241,7 @@ class Panel:
     calibration_mode: Optional[str] = None  # None keeps legacy target mode compatibility
     point_mode: Optional[str] = None
     points_need_reextract: bool = False
+    collection: dict = field(default_factory=dict)  # independent acquisition session
 
     def group(self, role: str = "y", side: str = "") -> Optional["AxisGroup"]:
         for g in self.axis_groups:
@@ -244,6 +266,7 @@ class Panel:
             **({"calibration_mode": self.calibration_mode} if self.calibration_mode else {}),
             **({"point_mode": self.point_mode} if self.point_mode else {}),
             **({"points_need_reextract": True} if self.points_need_reextract else {}),
+            **({"collection": deepcopy(self.collection)} if self.collection else {}),
         }
 
     @classmethod
@@ -265,6 +288,7 @@ class Panel:
         panel.calibration_mode = data.get("calibration_mode")
         panel.point_mode = data.get("point_mode")
         panel.points_need_reextract = bool(data.get("points_need_reextract", False))
+        panel.collection = deepcopy(data.get("collection") or {})
         return panel
 
 
@@ -290,12 +314,31 @@ class AxisTick:
     source: str = "auto"                  # auto | manual
     confidence: float = 1.0
     image_position: Optional[tuple[float, float]] = None
+    click_order: Optional[int] = None
+
+    # Older projects recorded manual provenance for a whole tick.
+    manual_fields: Optional[list[str]] = None
+    inputs: dict[str, str] = field(default_factory=dict)
+
+    def field_is_manual(self, name: str) -> bool:
+        if name in self.inputs:
+            return True
+        return self.source == "manual" if self.manual_fields is None else name in self.manual_fields
+
+    def mark_manual(self, name: str) -> None:
+        if self.manual_fields is None:
+            self.manual_fields = ["pixel", "value"] if self.source == "manual" else []
+        if name not in self.manual_fields:
+            self.manual_fields.append(name)
+        self.source = "manual"
 
     def to_dict(self) -> dict:
         return {"tick_id": self.tick_id, "pixel": self.pixel, "value": self.value,
                 "text": self.text, "kind": self.kind, "source": self.source,
                 "confidence": self.confidence,
-                **({"image_position": list(self.image_position)} if self.image_position is not None else {})}
+                **({"inputs": dict(self.inputs)} if self.inputs else {}),
+                **({"image_position": list(self.image_position)} if self.image_position is not None else {}),
+                **({"click_order": self.click_order} if self.click_order is not None else {})}
 
     @classmethod
     def from_dict(cls, data: dict) -> "AxisTick":
@@ -325,8 +368,17 @@ class AxisGroup:
     confidence: float = 0.0
     review_state: str = ReviewState.PENDING
     pixel_to_value_cache: dict = field(default_factory=dict)  # 最近一次校验映射
+    reference_page_ticks: dict[str, tuple[float, float]] = field(default_factory=dict)
+    calibration_evidence: dict = field(default_factory=dict)
+    draft_ticks: list[AxisTick] = field(default_factory=list)
+    table_row_order: list[str] = field(default_factory=list)
+    table_columns: list[dict] = field(default_factory=list)
+    deleted_table_fields: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
+        references = {t.tick_id: list(self.reference_page_ticks[t.tick_id])
+                      for t in self.ticks if t.tick_id in self.reference_page_ticks}
+        manual_fields = {t.tick_id: list(t.manual_fields) for t in self.ticks if t.manual_fields is not None}
         return {
             "group_id": self.group_id, "role": self.role, "side": self.side,
             "label": self.label, "unit": self.unit,
@@ -339,6 +391,13 @@ class AxisGroup:
             "fit_error": self.fit_error, "confidence": self.confidence,
             "review_state": self.review_state,
             "pixel_to_value_cache": self.pixel_to_value_cache,
+            **({"reference_page_ticks": references} if references else {}),
+            **({"calibration_evidence": deepcopy(self.calibration_evidence)} if self.calibration_evidence else {}),
+            **({"manual_tick_fields": manual_fields} if manual_fields else {}),
+            **({"draft_ticks": [t.to_dict() for t in self.draft_ticks]} if self.draft_ticks else {}),
+            **({"table_row_order": list(self.table_row_order)} if self.table_row_order else {}),
+            **({"table_columns": deepcopy(self.table_columns)} if self.table_columns else {}),
+            **({"deleted_table_fields": list(self.deleted_table_fields)} if self.deleted_table_fields else {}),
         }
 
     @classmethod
@@ -356,8 +415,16 @@ class AxisGroup:
             confidence=data.get("confidence", 0),
             review_state=data.get("review_state", ReviewState.PENDING),
             pixel_to_value_cache=data.get("pixel_to_value_cache", {}),
+            reference_page_ticks={k: tuple(v) for k,v in data.get("reference_page_ticks", {}).items()},
+            calibration_evidence=deepcopy(data.get("calibration_evidence", {})),
+            draft_ticks=[AxisTick.from_dict(t) for t in data.get("draft_ticks", [])],
+            table_row_order=list(data.get("table_row_order", [])),
+            table_columns=deepcopy(data.get("table_columns", [])),
+            deleted_table_fields=list(data.get("deleted_table_fields", [])),
         )
         group.ticks = [AxisTick.from_dict(t) for t in data.get("ticks", [])]
+        for t in group.ticks:
+            t.manual_fields = data.get("manual_tick_fields", {}).get(t.tick_id)
         return group
 
 
@@ -455,6 +522,9 @@ class WorkbenchProject:
     export_overrides: dict = field(default_factory=dict)
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
+    # Archive resources and format metadata are stored outside the JSON history.
+    rendered_pdf_bytes: Optional[bytes] = field(default=None, repr=False, compare=False)
+    snapshot_version: int = field(default=0, repr=False, compare=False)
 
     def to_dict(self) -> dict:
         return {

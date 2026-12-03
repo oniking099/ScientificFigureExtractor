@@ -43,32 +43,38 @@ def test_export_csv_columns(tmp_path: Path):
         assert column in header
 
 
-def test_export_xlsx_sheets_and_highlight(tmp_path: Path):
+def test_export_xlsx_keeps_chart_and_table_measurements_in_one_sheet(tmp_path: Path):
+    from dataclasses import replace
     from openpyxl import load_workbook
 
-    records = [_record(i) for i in range(4)]
+    records = [
+        replace(_record(1), figure_id="fig_figure7", series="Control", y_value=9.5,
+                y_unit="umol.m-2.s-1", extra={"y_label": "Pn"}),
+        replace(_record(2), figure_id="Fig. 8", y_value=731,
+                extra={"y_label": "Chlorophyll"}),
+    ]
     tables = [{
         "cells": [
             {"row": 0, "col": 0, "text": "Treatment", "is_header": True},
-            {"row": 0, "col": 1, "text": "Value", "is_header": True},
+            {"row": 0, "col": 1, "text": "gs (umol.m-2.s-1)", "is_header": True},
             {"row": 1, "col": 0, "text": "Control", "is_header": False},
             {"row": 1, "col": 1, "text": "10.2", "is_header": False},
         ],
-        "header_rows": 1, "table_id": "t1", "n_rows": 2, "n_cols": 2,
+        "header_rows": 1, "table_id": "tab_table12", "n_rows": 2, "n_cols": 2,
     }]
     validation = {"issues": [{"level": "WARNING", "code": "X_DUPLICATE", "message": "x 重复"}]}
     path = export_xlsx(records, tables, tmp_path / "out.xlsx", validation)
     workbook = load_workbook(path)
-    assert "数据" in workbook.sheetnames
-    assert "表1" in workbook.sheetnames
-    assert "校验" in workbook.sheetnames
-    sheet = workbook["数据"]
-    assert sheet.cell(row=1, column=1).value == "source_file"
-    assert sheet.cell(row=2, column=1).value == "paper.pdf"
-    # 表格 sheet 内容
-    table_sheet = workbook["表1"]
-    assert table_sheet.cell(row=1, column=1).value == "Treatment"
-    assert table_sheet.cell(row=2, column=2).value == "10.2"
+    try:
+        assert workbook.sheetnames == ["Sheet1"]
+        sheet = workbook.active
+        assert sheet["A1"].value == "A&GS from fig7 and Table12"
+        rows = list(sheet.values)[4:]
+        assert any(9.5 in row and "Control" in row for row in rows)
+        assert any(10.2 in row and "Control" in row for row in rows)
+        assert all(731 not in row for row in rows)
+    finally:
+        workbook.close()
 
 
 def test_export_all_three_formats(tmp_path: Path):
@@ -84,7 +90,7 @@ def test_record_columns_complete():
     required = {
         "source_file", "page", "figure_id", "panel_id", "table_id", "chart_type",
         "series", "category", "x", "x_value", "x_unit", "y", "y_unit",
-        "mean", "error", "error_upper", "error_lower", "error_type",
+        "mean", "error", "error_type",
         "q1", "median", "q3", "lower", "upper", "outliers",
         "significance", "confidence", "source_bbox", "raw_value", "normalized_value",
     }

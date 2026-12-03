@@ -1,0 +1,2242 @@
+{
+  "status": "independent_source_pixel_reference_visually_checked_not_author_numeric_truth",
+  "source_crop": "paper4_source.pdf page 8 bbox_pt from paper4_manifest.json; 300 dpi",
+  "visual_review": "Full crop confirms panels A/B, category order, each green/blue body and top. Four contact sheets confirm 39 visible gray stems; A/PI/eO3 is unresolved.",
+  "numeric_calibration_status": "NOT CERTIFIED: pixel-to-value requires independent tick/control-point truth with tolerances; no original data table available in crop.",
+  "objects": [
+    {
+      "panel": "A",
+      "category_index": 1,
+      "category": "PI",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 156.5,
+      "fill_bbox": [
+        141,
+        205,
+        173,
+        538
+      ],
+      "bar_top_interval": [
+        202.5,
+        205.5
+      ],
+      "error_upper_candidate": 199,
+      "error_lower_candidate": 208,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        155.5,
+        157.5
+      ],
+      "error_upper_interval": [
+        197,
+        199
+      ],
+      "error_lower_interval": [
+        207,
+        209
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        198,
+        199,
+        200,
+        201,
+        202,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 2,
+      "category": "PI/PI",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 253.5,
+      "fill_bbox": [
+        239,
+        168,
+        269,
+        538
+      ],
+      "bar_top_interval": [
+        164.5,
+        168.5
+      ],
+      "error_upper_candidate": 159,
+      "error_lower_candidate": 172,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        252.5,
+        254.5
+      ],
+      "error_upper_interval": [
+        158,
+        160
+      ],
+      "error_lower_interval": [
+        173,
+        175
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        159,
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 3,
+      "category": "PI/R",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 350.0,
+      "fill_bbox": [
+        335,
+        140,
+        366,
+        538
+      ],
+      "bar_top_interval": [
+        137.5,
+        140.5
+      ],
+      "error_upper_candidate": 134,
+      "error_lower_candidate": 142,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        349.0,
+        351.0
+      ],
+      "error_upper_interval": [
+        133,
+        135
+      ],
+      "error_lower_interval": [
+        141,
+        143
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        134,
+        135,
+        136,
+        137,
+        138,
+        139,
+        140,
+        141,
+        142
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 4,
+      "category": "PI/ZK",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 446.5,
+      "fill_bbox": [
+        432,
+        170,
+        462,
+        538
+      ],
+      "bar_top_interval": [
+        166.5,
+        170.5
+      ],
+      "error_upper_candidate": 163,
+      "error_lower_candidate": 170,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        445.5,
+        447.5
+      ],
+      "error_upper_interval": [
+        162,
+        164
+      ],
+      "error_lower_interval": [
+        171,
+        173
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 5,
+      "category": "R",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 543.0,
+      "fill_bbox": [
+        528,
+        194,
+        559,
+        538
+      ],
+      "bar_top_interval": [
+        191.5,
+        194.5
+      ],
+      "error_upper_candidate": 190,
+      "error_lower_candidate": 195,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        542.0,
+        544.0
+      ],
+      "error_upper_interval": [
+        188,
+        190
+      ],
+      "error_lower_interval": [
+        194,
+        196
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        189,
+        190,
+        191,
+        192,
+        193,
+        194,
+        195
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 6,
+      "category": "R/R",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 640.0,
+      "fill_bbox": [
+        625,
+        150,
+        656,
+        538
+      ],
+      "bar_top_interval": [
+        147.5,
+        150.5
+      ],
+      "error_upper_candidate": 145,
+      "error_lower_candidate": 151,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        639.0,
+        641.0
+      ],
+      "error_upper_interval": [
+        144,
+        146
+      ],
+      "error_lower_interval": [
+        150,
+        152
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 7,
+      "category": "R/PI",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 736.5,
+      "fill_bbox": [
+        722,
+        198,
+        752,
+        538
+      ],
+      "bar_top_interval": [
+        195.5,
+        198.5
+      ],
+      "error_upper_candidate": 193,
+      "error_lower_candidate": 198,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        735.5,
+        737.5
+      ],
+      "error_upper_interval": [
+        192,
+        194
+      ],
+      "error_lower_interval": [
+        199,
+        201
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        193,
+        194,
+        195,
+        196,
+        197,
+        198,
+        199,
+        200
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 8,
+      "category": "ZK",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 833.0,
+      "fill_bbox": [
+        818,
+        197,
+        849,
+        538
+      ],
+      "bar_top_interval": [
+        194.5,
+        197.5
+      ],
+      "error_upper_candidate": 192,
+      "error_lower_candidate": 199,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        832.0,
+        834.0
+      ],
+      "error_upper_interval": [
+        191,
+        193
+      ],
+      "error_lower_interval": [
+        198,
+        200
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        192,
+        193,
+        194,
+        195,
+        196,
+        197,
+        198,
+        199
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 9,
+      "category": "ZK/ZK",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 929.5,
+      "fill_bbox": [
+        915,
+        193,
+        945,
+        537
+      ],
+      "bar_top_interval": [
+        190.5,
+        193.5
+      ],
+      "error_upper_candidate": 189,
+      "error_lower_candidate": 194,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        928.5,
+        930.5
+      ],
+      "error_upper_interval": [
+        188,
+        190
+      ],
+      "error_lower_interval": [
+        193,
+        195
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        189,
+        190,
+        191,
+        192,
+        193,
+        194
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 10,
+      "category": "ZK/PI",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 1027.0,
+      "fill_bbox": [
+        1012,
+        198,
+        1043,
+        538
+      ],
+      "bar_top_interval": [
+        194.5,
+        198.5
+      ],
+      "error_upper_candidate": 191,
+      "error_lower_candidate": 199,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        1026.0,
+        1028.0
+      ],
+      "error_upper_interval": [
+        190,
+        192
+      ],
+      "error_lower_interval": [
+        200,
+        202
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        191,
+        192,
+        193,
+        194,
+        195,
+        196,
+        197,
+        198,
+        199,
+        200,
+        201
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 1,
+      "category": "PI",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 189.0,
+      "fill_bbox": [
+        174,
+        447,
+        205,
+        538
+      ],
+      "bar_top_interval": [
+        445.5,
+        447.5
+      ],
+      "error_upper_candidate": 446,
+      "error_lower_candidate": 446,
+      "error_two_sided_resolved": false,
+      "error_status": "unresolved_two_endpoints_not_distinguishable",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        188.0,
+        190.0
+      ],
+      "error_upper_interval": null,
+      "error_lower_interval": null,
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        446
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 2,
+      "category": "PI/PI",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 285.5,
+      "fill_bbox": [
+        270,
+        458,
+        302,
+        538
+      ],
+      "bar_top_interval": [
+        456.5,
+        458.5
+      ],
+      "error_upper_candidate": 450,
+      "error_lower_candidate": 462,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        284.5,
+        286.5
+      ],
+      "error_upper_interval": [
+        449,
+        451
+      ],
+      "error_lower_interval": [
+        463,
+        465
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        450,
+        451,
+        452,
+        453,
+        454,
+        455,
+        456,
+        457,
+        458,
+        459,
+        460,
+        461,
+        462,
+        464
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 3,
+      "category": "PI/R",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 382.0,
+      "fill_bbox": [
+        367,
+        347,
+        398,
+        538
+      ],
+      "bar_top_interval": [
+        344.5,
+        347.5
+      ],
+      "error_upper_candidate": 337,
+      "error_lower_candidate": 354,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        381.0,
+        383.0
+      ],
+      "error_upper_interval": [
+        336,
+        338
+      ],
+      "error_lower_interval": [
+        353,
+        355
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        337,
+        338,
+        339,
+        340,
+        341,
+        342,
+        343,
+        344,
+        345,
+        346,
+        347,
+        348,
+        349,
+        350,
+        351,
+        352,
+        353,
+        354
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 4,
+      "category": "PI/ZK",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 479.0,
+      "fill_bbox": [
+        464,
+        335,
+        495,
+        538
+      ],
+      "bar_top_interval": [
+        333.5,
+        335.5
+      ],
+      "error_upper_candidate": 326,
+      "error_lower_candidate": 336,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        478.0,
+        480.0
+      ],
+      "error_upper_interval": [
+        325,
+        327
+      ],
+      "error_lower_interval": [
+        341,
+        343
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        326,
+        327,
+        328,
+        329,
+        330,
+        331,
+        332,
+        333,
+        334,
+        335,
+        336,
+        337,
+        338,
+        339,
+        340,
+        341,
+        342
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 5,
+      "category": "R",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 575.5,
+      "fill_bbox": [
+        560,
+        266,
+        592,
+        538
+      ],
+      "bar_top_interval": [
+        264.5,
+        266.5
+      ],
+      "error_upper_candidate": 263,
+      "error_lower_candidate": 267,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        574.5,
+        576.5
+      ],
+      "error_upper_interval": [
+        261,
+        263
+      ],
+      "error_lower_interval": [
+        266,
+        268
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        262,
+        263,
+        264,
+        265,
+        266,
+        267
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 6,
+      "category": "R/R",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 672.0,
+      "fill_bbox": [
+        657,
+        268,
+        688,
+        538
+      ],
+      "bar_top_interval": [
+        266.5,
+        268.5
+      ],
+      "error_upper_candidate": 263,
+      "error_lower_candidate": 271,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        671.0,
+        673.0
+      ],
+      "error_upper_interval": [
+        262,
+        264
+      ],
+      "error_lower_interval": [
+        270,
+        272
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        263,
+        264,
+        265,
+        266,
+        267,
+        268,
+        269,
+        270,
+        271
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 7,
+      "category": "R/PI",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 769.0,
+      "fill_bbox": [
+        754,
+        288,
+        785,
+        538
+      ],
+      "bar_top_interval": [
+        286.5,
+        288.5
+      ],
+      "error_upper_candidate": 285,
+      "error_lower_candidate": 290,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        768.0,
+        770.0
+      ],
+      "error_upper_interval": [
+        284,
+        286
+      ],
+      "error_lower_interval": [
+        289,
+        291
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        285,
+        286,
+        287,
+        288,
+        289,
+        290
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 8,
+      "category": "ZK",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 865.0,
+      "fill_bbox": [
+        850,
+        271,
+        881,
+        538
+      ],
+      "bar_top_interval": [
+        268.5,
+        271.5
+      ],
+      "error_upper_candidate": 267,
+      "error_lower_candidate": 270,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        864.0,
+        866.0
+      ],
+      "error_upper_interval": [
+        266,
+        268
+      ],
+      "error_lower_interval": [
+        271,
+        273
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        267,
+        268,
+        269,
+        270,
+        271,
+        272
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 9,
+      "category": "ZK/ZK",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 962.0,
+      "fill_bbox": [
+        947,
+        247,
+        978,
+        538
+      ],
+      "bar_top_interval": [
+        245.5,
+        247.5
+      ],
+      "error_upper_candidate": 243,
+      "error_lower_candidate": 250,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        961.0,
+        963.0
+      ],
+      "error_upper_interval": [
+        242,
+        244
+      ],
+      "error_lower_interval": [
+        249,
+        251
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        243,
+        244,
+        245,
+        246,
+        247,
+        248,
+        249,
+        250
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "A",
+      "category_index": 10,
+      "category": "ZK/PI",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 1058.5,
+      "fill_bbox": [
+        1043,
+        272,
+        1075,
+        538
+      ],
+      "bar_top_interval": [
+        270.5,
+        272.5
+      ],
+      "error_upper_candidate": 269,
+      "error_lower_candidate": 273,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        1057.5,
+        1059.5
+      ],
+      "error_upper_interval": [
+        268,
+        270
+      ],
+      "error_lower_interval": [
+        272,
+        274
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        269,
+        270,
+        271,
+        272,
+        273
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 1,
+      "category": "PI",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 205.0,
+      "fill_bbox": [
+        191,
+        728,
+        220,
+        1170
+      ],
+      "bar_top_interval": [
+        725.5,
+        728.5
+      ],
+      "error_upper_candidate": 707,
+      "error_lower_candidate": 746,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        204.0,
+        206.0
+      ],
+      "error_upper_interval": [
+        706,
+        708
+      ],
+      "error_lower_interval": [
+        745,
+        747
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        707,
+        708,
+        709,
+        710,
+        711,
+        712,
+        713,
+        714,
+        715,
+        716,
+        717,
+        718,
+        719,
+        720,
+        721,
+        722,
+        723,
+        724,
+        725,
+        726,
+        727,
+        728,
+        729,
+        730,
+        731,
+        732,
+        733,
+        734,
+        735,
+        736,
+        737,
+        738,
+        739,
+        740,
+        741,
+        742,
+        743,
+        744,
+        745,
+        746
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 2,
+      "category": "PI/PI",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 296.5,
+      "fill_bbox": [
+        282,
+        851,
+        312,
+        1170
+      ],
+      "bar_top_interval": [
+        848.5,
+        851.5
+      ],
+      "error_upper_candidate": 840,
+      "error_lower_candidate": 859,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        295.5,
+        297.5
+      ],
+      "error_upper_interval": [
+        839,
+        841
+      ],
+      "error_lower_interval": [
+        858,
+        860
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        840,
+        841,
+        842,
+        843,
+        844,
+        845,
+        846,
+        847,
+        848,
+        849,
+        850,
+        851,
+        852,
+        853,
+        854,
+        855,
+        856,
+        857,
+        858,
+        859
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 3,
+      "category": "PI/R",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 388.0,
+      "fill_bbox": [
+        374,
+        819,
+        403,
+        1170
+      ],
+      "bar_top_interval": [
+        817.5,
+        819.5
+      ],
+      "error_upper_candidate": 803,
+      "error_lower_candidate": 833,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        387.0,
+        389.0
+      ],
+      "error_upper_interval": [
+        802,
+        804
+      ],
+      "error_lower_interval": [
+        832,
+        834
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        803,
+        804,
+        805,
+        806,
+        807,
+        808,
+        809,
+        810,
+        811,
+        812,
+        813,
+        814,
+        815,
+        816,
+        817,
+        818,
+        819,
+        820,
+        821,
+        822,
+        823,
+        824,
+        825,
+        826,
+        827,
+        828,
+        829,
+        830,
+        831,
+        832,
+        833
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 4,
+      "category": "PI/ZK",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 480.0,
+      "fill_bbox": [
+        466,
+        869,
+        495,
+        1170
+      ],
+      "bar_top_interval": [
+        866.5,
+        869.5
+      ],
+      "error_upper_candidate": 856,
+      "error_lower_candidate": 869,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        479.0,
+        481.0
+      ],
+      "error_upper_interval": [
+        855,
+        857
+      ],
+      "error_lower_interval": [
+        878,
+        880
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        856,
+        857,
+        858,
+        859,
+        860,
+        861,
+        862,
+        863,
+        864,
+        865,
+        866,
+        867,
+        868,
+        869,
+        870,
+        871,
+        872,
+        873,
+        874,
+        875,
+        876,
+        877,
+        878,
+        879
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 5,
+      "category": "R",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 571.5,
+      "fill_bbox": [
+        557,
+        763,
+        587,
+        1170
+      ],
+      "bar_top_interval": [
+        761.5,
+        763.5
+      ],
+      "error_upper_candidate": 750,
+      "error_lower_candidate": 774,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        570.5,
+        572.5
+      ],
+      "error_upper_interval": [
+        749,
+        751
+      ],
+      "error_lower_interval": [
+        773,
+        775
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        750,
+        751,
+        752,
+        753,
+        754,
+        755,
+        756,
+        757,
+        758,
+        759,
+        760,
+        761,
+        762,
+        763,
+        764,
+        765,
+        766,
+        767,
+        768,
+        769,
+        770,
+        771,
+        772,
+        773,
+        774
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 6,
+      "category": "R/R",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 663.0,
+      "fill_bbox": [
+        649,
+        833,
+        678,
+        1170
+      ],
+      "bar_top_interval": [
+        830.5,
+        833.5
+      ],
+      "error_upper_candidate": 819,
+      "error_lower_candidate": 844,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        662.0,
+        664.0
+      ],
+      "error_upper_interval": [
+        818,
+        820
+      ],
+      "error_lower_interval": [
+        843,
+        845
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        819,
+        820,
+        821,
+        822,
+        823,
+        824,
+        825,
+        826,
+        827,
+        828,
+        829,
+        830,
+        831,
+        832,
+        833,
+        834,
+        835,
+        836,
+        837,
+        838,
+        839,
+        840,
+        841,
+        842,
+        843,
+        844
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 7,
+      "category": "R/PI",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 755.0,
+      "fill_bbox": [
+        741,
+        791,
+        770,
+        1170
+      ],
+      "bar_top_interval": [
+        788.5,
+        791.5
+      ],
+      "error_upper_candidate": 772,
+      "error_lower_candidate": 805,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        754.0,
+        756.0
+      ],
+      "error_upper_interval": [
+        771,
+        773
+      ],
+      "error_lower_interval": [
+        805,
+        807
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        772,
+        773,
+        774,
+        775,
+        776,
+        777,
+        778,
+        779,
+        780,
+        781,
+        782,
+        783,
+        784,
+        785,
+        786,
+        787,
+        788,
+        789,
+        790,
+        791,
+        792,
+        793,
+        794,
+        795,
+        796,
+        797,
+        798,
+        799,
+        800,
+        801,
+        802,
+        803,
+        804,
+        805,
+        806
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 8,
+      "category": "ZK",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 846.5,
+      "fill_bbox": [
+        832,
+        792,
+        862,
+        1170
+      ],
+      "bar_top_interval": [
+        789.5,
+        792.5
+      ],
+      "error_upper_candidate": 779,
+      "error_lower_candidate": 800,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        845.5,
+        847.5
+      ],
+      "error_upper_interval": [
+        778,
+        780
+      ],
+      "error_lower_interval": [
+        801,
+        803
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        779,
+        780,
+        781,
+        782,
+        783,
+        784,
+        785,
+        786,
+        787,
+        788,
+        789,
+        790,
+        791,
+        792,
+        793,
+        794,
+        795,
+        796,
+        797,
+        798,
+        799,
+        800,
+        801,
+        802
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 9,
+      "category": "ZK/ZK",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 938.0,
+      "fill_bbox": [
+        924,
+        807,
+        953,
+        1170
+      ],
+      "bar_top_interval": [
+        804.5,
+        807.5
+      ],
+      "error_upper_candidate": 793,
+      "error_lower_candidate": 818,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        937.0,
+        939.0
+      ],
+      "error_upper_interval": [
+        792,
+        794
+      ],
+      "error_lower_interval": [
+        817,
+        819
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        793,
+        794,
+        795,
+        796,
+        797,
+        798,
+        799,
+        800,
+        801,
+        802,
+        803,
+        804,
+        805,
+        806,
+        807,
+        808,
+        809,
+        810,
+        811,
+        812,
+        813,
+        814,
+        815,
+        816,
+        817,
+        818
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 10,
+      "category": "ZK/PI",
+      "series": "CF-air",
+      "fill": "green",
+      "pixel_x_candidate": 1030.0,
+      "fill_bbox": [
+        1016,
+        732,
+        1045,
+        1170
+      ],
+      "bar_top_interval": [
+        729.5,
+        732.5
+      ],
+      "error_upper_candidate": 725,
+      "error_lower_candidate": 736,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        1029.0,
+        1031.0
+      ],
+      "error_upper_interval": [
+        724,
+        726
+      ],
+      "error_lower_interval": [
+        735,
+        737
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        725,
+        726,
+        727,
+        728,
+        729,
+        730,
+        731,
+        732,
+        733,
+        734,
+        735,
+        736
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 1,
+      "category": "PI",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 235.5,
+      "fill_bbox": [
+        221,
+        1071,
+        251,
+        1170
+      ],
+      "bar_top_interval": [
+        1068.5,
+        1071.5
+      ],
+      "error_upper_candidate": 1066,
+      "error_lower_candidate": 1073,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_short_stem_large_relative_uncertainty",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        234.5,
+        236.5
+      ],
+      "error_upper_interval": [
+        1065,
+        1067
+      ],
+      "error_lower_interval": [
+        1072,
+        1074
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        1066,
+        1067,
+        1068,
+        1069,
+        1070,
+        1071,
+        1072,
+        1073
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 2,
+      "category": "PI/PI",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 327.0,
+      "fill_bbox": [
+        313,
+        1071,
+        342,
+        1170
+      ],
+      "bar_top_interval": [
+        1068.5,
+        1071.5
+      ],
+      "error_upper_candidate": 1059,
+      "error_lower_candidate": 1080,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        326.0,
+        328.0
+      ],
+      "error_upper_interval": [
+        1058,
+        1060
+      ],
+      "error_lower_interval": [
+        1079,
+        1081
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        1059,
+        1060,
+        1061,
+        1062,
+        1063,
+        1064,
+        1065,
+        1066,
+        1067,
+        1068,
+        1069,
+        1070,
+        1071,
+        1072,
+        1073,
+        1074,
+        1075,
+        1076,
+        1077,
+        1078,
+        1079,
+        1080
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 3,
+      "category": "PI/R",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 419.0,
+      "fill_bbox": [
+        405,
+        989,
+        434,
+        1170
+      ],
+      "bar_top_interval": [
+        986.5,
+        989.5
+      ],
+      "error_upper_candidate": 972,
+      "error_lower_candidate": 989,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        418.0,
+        420.0
+      ],
+      "error_upper_interval": [
+        971,
+        973
+      ],
+      "error_lower_interval": [
+        1000,
+        1002
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        972,
+        973,
+        974,
+        975,
+        976,
+        977,
+        978,
+        979,
+        980,
+        981,
+        982,
+        983,
+        984,
+        985,
+        986,
+        987,
+        988,
+        989,
+        990,
+        991,
+        992,
+        993,
+        994,
+        995,
+        996,
+        997,
+        998,
+        999,
+        1000,
+        1001
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 4,
+      "category": "PI/ZK",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 510.0,
+      "fill_bbox": [
+        496,
+        964,
+        525,
+        1170
+      ],
+      "bar_top_interval": [
+        961.5,
+        964.5
+      ],
+      "error_upper_candidate": 947,
+      "error_lower_candidate": 978,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        509.0,
+        511.0
+      ],
+      "error_upper_interval": [
+        946,
+        948
+      ],
+      "error_lower_interval": [
+        977,
+        979
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        947,
+        948,
+        949,
+        950,
+        951,
+        952,
+        953,
+        954,
+        955,
+        956,
+        957,
+        958,
+        959,
+        960,
+        961,
+        962,
+        963,
+        964,
+        965,
+        966,
+        967,
+        968,
+        969,
+        970,
+        971,
+        972,
+        973,
+        974,
+        975,
+        976,
+        977,
+        978
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 5,
+      "category": "R",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 602.0,
+      "fill_bbox": [
+        588,
+        855,
+        617,
+        1170
+      ],
+      "bar_top_interval": [
+        852.5,
+        855.5
+      ],
+      "error_upper_candidate": 844,
+      "error_lower_candidate": 863,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        601.0,
+        603.0
+      ],
+      "error_upper_interval": [
+        843,
+        845
+      ],
+      "error_lower_interval": [
+        862,
+        864
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        844,
+        845,
+        846,
+        847,
+        848,
+        849,
+        850,
+        851,
+        852,
+        853,
+        854,
+        855,
+        856,
+        857,
+        858,
+        859,
+        860,
+        861,
+        862,
+        863
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 6,
+      "category": "R/R",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 693.5,
+      "fill_bbox": [
+        679,
+        888,
+        709,
+        1170
+      ],
+      "bar_top_interval": [
+        885.5,
+        888.5
+      ],
+      "error_upper_candidate": 870,
+      "error_lower_candidate": 888,
+      "error_two_sided_resolved": false,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        692.5,
+        694.5
+      ],
+      "error_upper_interval": [
+        869,
+        871
+      ],
+      "error_lower_interval": [
+        900,
+        902
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        870,
+        871,
+        872,
+        873,
+        874,
+        875,
+        876,
+        877,
+        878,
+        879,
+        880,
+        881,
+        882,
+        883,
+        884,
+        885,
+        886,
+        887,
+        888,
+        889,
+        890,
+        891,
+        892,
+        893,
+        894,
+        895,
+        896,
+        897,
+        898,
+        899,
+        900,
+        901
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 7,
+      "category": "R/PI",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 785.0,
+      "fill_bbox": [
+        771,
+        884,
+        800,
+        1170
+      ],
+      "bar_top_interval": [
+        881.5,
+        884.5
+      ],
+      "error_upper_candidate": 876,
+      "error_lower_candidate": 889,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        784.0,
+        786.0
+      ],
+      "error_upper_interval": [
+        875,
+        877
+      ],
+      "error_lower_interval": [
+        888,
+        890
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        876,
+        877,
+        878,
+        879,
+        880,
+        881,
+        882,
+        883,
+        884,
+        885,
+        886,
+        887,
+        888,
+        889
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 8,
+      "category": "ZK",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 877.0,
+      "fill_bbox": [
+        863,
+        843,
+        892,
+        1170
+      ],
+      "bar_top_interval": [
+        840.5,
+        843.5
+      ],
+      "error_upper_candidate": 835,
+      "error_lower_candidate": 848,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        876.0,
+        878.0
+      ],
+      "error_upper_interval": [
+        834,
+        836
+      ],
+      "error_lower_interval": [
+        847,
+        849
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        835,
+        836,
+        837,
+        838,
+        839,
+        840,
+        841,
+        842,
+        843,
+        844,
+        845,
+        846,
+        847,
+        848
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 9,
+      "category": "ZK/ZK",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 969.0,
+      "fill_bbox": [
+        955,
+        824,
+        984,
+        1170
+      ],
+      "bar_top_interval": [
+        821.5,
+        824.5
+      ],
+      "error_upper_candidate": 808,
+      "error_lower_candidate": 836,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        968.0,
+        970.0
+      ],
+      "error_upper_interval": [
+        807,
+        809
+      ],
+      "error_lower_interval": [
+        837,
+        839
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        808,
+        809,
+        810,
+        811,
+        812,
+        813,
+        814,
+        815,
+        816,
+        817,
+        818,
+        819,
+        820,
+        821,
+        822,
+        823,
+        824,
+        825,
+        826,
+        827,
+        828,
+        829,
+        830,
+        831,
+        832,
+        833,
+        834,
+        835,
+        836,
+        837,
+        838
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    },
+    {
+      "panel": "B",
+      "category_index": 10,
+      "category": "ZK/PI",
+      "series": "eO3",
+      "fill": "blue",
+      "pixel_x_candidate": 1060.0,
+      "fill_bbox": [
+        1046,
+        908,
+        1075,
+        1170
+      ],
+      "bar_top_interval": [
+        906.5,
+        908.5
+      ],
+      "error_upper_candidate": 892,
+      "error_lower_candidate": 922,
+      "error_two_sided_resolved": true,
+      "error_status": "visible_separate_endpoints",
+      "object_identity_visual_review": "confirmed_source_crop300_and_four_contact_sheets",
+      "pixel_x_interval": [
+        1059.0,
+        1061.0
+      ],
+      "error_upper_interval": [
+        891,
+        893
+      ],
+      "error_lower_interval": [
+        921,
+        923
+      ],
+      "error_type": "unknown_not_inferred",
+      "error_pixel_candidate_rows": [
+        892,
+        893,
+        894,
+        895,
+        896,
+        897,
+        898,
+        899,
+        900,
+        901,
+        902,
+        903,
+        904,
+        905,
+        906,
+        907,
+        908,
+        909,
+        910,
+        911,
+        912,
+        913,
+        914,
+        915,
+        916,
+        917,
+        918,
+        919,
+        920,
+        921,
+        922
+      ],
+      "uncertainty_note": "Intervals bracket source-raster/antialias transitions, not a statistical confidence interval; no symmetric endpoint completion."
+    }
+  ]
+}

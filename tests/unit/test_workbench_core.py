@@ -193,9 +193,9 @@ def test_recalc_errorbars():
     point.error_pixel_upper = 100  # 误差上端像素
     point.error_pixel_lower = 200
     engine.recompute_panel(panel)
-    assert point.error_upper == pytest.approx(10.0)
-    assert point.error_lower == pytest.approx(10.0)
-    assert point.error == pytest.approx(10.0)
+    assert point.error is point.error_lower is point.error_upper is None
+    assert point.error_pixel_upper is point.error_pixel_lower is None
+    assert point.extra["error_review_reason"]
 
 
 def test_recalc_log10_axis():
